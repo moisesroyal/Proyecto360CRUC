@@ -1,10 +1,16 @@
-"""Página de inicio de sesión y registro."""
+"""Página de inicio de sesión, registro y recuperación de contraseña."""
 from __future__ import annotations
 
 from nicegui import ui
 
-from ..api_client import ApiError, login, register
-from ..session import is_authenticated, set_session
+from ..api_client import (
+    ApiError,
+    forgot_password,
+    login,
+    register,
+    reset_password,
+)
+from ..session import ensure_tab_storage, is_authenticated, set_session
 from ..theme import apply_theme
 
 
@@ -19,6 +25,8 @@ def _field(label: str, **kwargs) -> tuple[ui.element, ui.input]:
 async def login_page() -> None:
     apply_theme()
     ui.page_title("Acceso · Universidad Distribuida 360°")
+    if not await ensure_tab_storage():
+        return
     if is_authenticated():
         ui.navigate.to("/app/dashboard")
         return
@@ -48,7 +56,7 @@ async def login_page() -> None:
                     '<p class="auth-subtitle">Accede al sistema completando tus datos.</p>'
                 )
 
-                with ui.element("div").classes("auth-tabs"):
+                with ui.element("div").classes("auth-tabs") as auth_tabs:
                     login_tab = ui.button("Iniciar sesión").classes("auth-tab active").props(
                         "flat no-caps"
                     )
@@ -56,7 +64,7 @@ async def login_page() -> None:
                         "flat no-caps"
                     )
 
-                with ui.element("div").classes("auth-form"):
+                with ui.element("div").classes("auth-form") as login_form:
                     name_wrap, name = _field(
                         "Nombre completo", placeholder="Escriba su nombre"
                     )
@@ -83,10 +91,56 @@ async def login_page() -> None:
                     submit = ui.button("Entrar al sistema").classes("auth-submit").props(
                         "flat no-caps"
                     )
+                    recover_link = ui.button(
+                        "¿Olvidaste tu contraseña?", on_click=lambda: show_recover()
+                    ).classes("auth-link-btn").props("flat no-caps dense")
 
                     register_fields = [name_wrap, email_wrap, cedula_wrap, confirm_wrap]
                     for wrapper in register_fields:
                         wrapper.set_visibility(False)
+
+                with ui.element("div").classes("auth-form") as recover_form:
+                    recover_identifier_wrap, recover_identifier = _field(
+                        "Correo o cédula de la cuenta",
+                        placeholder="Datos con los que te registraste",
+                    )
+                    recover_request = ui.button(
+                        "Generar código de recuperación", on_click=lambda: request_code()
+                    ).classes("auth-submit").props("flat no-caps")
+                    recover_message = ui.label("").classes("auth-message")
+                    recover_token_wrap, recover_token = _field(
+                        "Código de recuperación",
+                        placeholder="Se completa automáticamente en modo demostración",
+                    )
+                    recover_token.props("readonly")
+                    recover_token.classes("recover-token")
+                    recover_password_wrap, recover_password = _field(
+                        "Nueva contraseña", placeholder="Mínimo 8 caracteres",
+                        password=True, password_toggle_button=True,
+                    )
+                    recover_confirm_wrap, recover_confirm = _field(
+                        "Confirmar nueva contraseña", placeholder="Repite la nueva contraseña",
+                        password=True, password_toggle_button=True,
+                    )
+                    recover_submit = ui.button(
+                        "Cambiar contraseña", on_click=lambda: change_password()
+                    ).classes("auth-submit").props("flat no-caps")
+                    ui.html(
+                        '<p class="recover-note">Modo demostración: el código se muestra '
+                        "aquí mismo. En producción se enviaría al correo registrado.</p>"
+                    )
+                    ui.button(
+                        "Volver a iniciar sesión", on_click=lambda: back_to_login()
+                    ).classes("auth-link-btn").props("flat no-caps dense")
+
+                    for wrapper in (
+                        recover_token_wrap,
+                        recover_password_wrap,
+                        recover_confirm_wrap,
+                        recover_submit,
+                    ):
+                        wrapper.set_visibility(False)
+                    recover_form.set_visibility(False)
 
                 ui.html(
                     '<p class="auth-footer">Sitio web de prueba de matrícula, hecho por '
@@ -108,6 +162,7 @@ async def login_page() -> None:
             add="" if is_login else "active", remove="active" if is_login else ""
         )
         identifier_wrap.set_visibility(is_login)
+        recover_link.set_visibility(is_login)
         for wrapper in register_fields:
             wrapper.set_visibility(not is_login)
         if is_login:
@@ -122,6 +177,100 @@ async def login_page() -> None:
             submit.set_text("Crear cuenta")
         message.set_text("")
         message.classes(remove="error success")
+
+    def show_recover() -> None:
+        if mode["value"] != "login":
+            set_mode("login")
+        recover_identifier.value = (identifier.value or "").strip()
+        recover_token.value = ""
+        recover_message.set_text("")
+        recover_message.classes(remove="error success")
+        for wrapper in (
+            recover_token_wrap,
+            recover_password_wrap,
+            recover_confirm_wrap,
+            recover_submit,
+        ):
+            wrapper.set_visibility(False)
+        login_form.set_visibility(False)
+        auth_tabs.set_visibility(False)
+        subtitle.set_content(
+            '<p class="auth-subtitle">Recupera el acceso con un código temporal.</p>'
+        )
+        recover_form.set_visibility(True)
+
+    def back_to_login() -> None:
+        recover_form.set_visibility(False)
+        auth_tabs.set_visibility(True)
+        login_form.set_visibility(True)
+        set_mode("login")
+
+    async def request_code() -> None:
+        recover_message.set_text("")
+        recover_message.classes(remove="error success")
+        value = (recover_identifier.value or "").strip()
+        if len(value) < 3:
+            recover_message.set_text("Ingrese su correo o número de cédula.")
+            recover_message.classes(add="error")
+            return
+        recover_request.disable()
+        try:
+            data = await forgot_password(value)
+            recover_message.set_text(data.get("message", "Solicitud procesada."))
+            recover_message.classes(add="success")
+            token = data.get("reset_token")
+            if token:
+                recover_token.value = token
+                for wrapper in (
+                    recover_token_wrap,
+                    recover_password_wrap,
+                    recover_confirm_wrap,
+                    recover_submit,
+                ):
+                    wrapper.set_visibility(True)
+            else:
+                for wrapper in (
+                    recover_token_wrap,
+                    recover_password_wrap,
+                    recover_confirm_wrap,
+                    recover_submit,
+                ):
+                    wrapper.set_visibility(False)
+        except ApiError as exc:
+            recover_message.set_text(exc.detail)
+            recover_message.classes(add="error")
+        finally:
+            recover_request.enable()
+
+    async def change_password() -> None:
+        recover_message.set_text("")
+        recover_message.classes(remove="error success")
+        token = (recover_token.value or "").strip()
+        new_password = recover_password.value or ""
+        if not token:
+            recover_message.set_text("Solicite primero un código de recuperación.")
+            recover_message.classes(add="error")
+            return
+        if len(new_password) < 8:
+            recover_message.set_text("La contraseña debe tener al menos 8 caracteres.")
+            recover_message.classes(add="error")
+            return
+        if new_password != recover_confirm.value:
+            recover_message.set_text("Las contraseñas no coinciden.")
+            recover_message.classes(add="error")
+            return
+        recover_submit.disable()
+        try:
+            data = await reset_password(token, new_password)
+            ui.notify(data.get("message", "Contraseña actualizada."), type="positive")
+            back_to_login()
+            message.set_text("Contraseña actualizada. Inicia sesión con tu nueva contraseña.")
+            message.classes(add="success")
+        except ApiError as exc:
+            recover_message.set_text(exc.detail)
+            recover_message.classes(add="error")
+        finally:
+            recover_submit.enable()
 
     login_tab.on_click(lambda: set_mode("login"))
     register_tab.on_click(lambda: set_mode("register"))

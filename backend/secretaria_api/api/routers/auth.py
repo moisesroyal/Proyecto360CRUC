@@ -6,8 +6,16 @@ from fastapi import APIRouter, Depends, HTTPException, Request, status
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session, selectinload
 
+from ...core.config import settings
 from ...core.database import get_db
-from ...core.security import create_access_token, hash_password, verify_password
+from ...core.security import (
+    create_access_token,
+    create_reset_token,
+    decode_reset_token,
+    hash_password,
+    reset_token_is_current,
+    verify_password,
+)
 from ...models import (
     Carrera,
     Estudiante,
@@ -18,7 +26,14 @@ from ...models import (
     RolPermiso,
     Usuario,
 )
-from ...schemas.auth import LoginRequest, RegisterRequest, TokenResponse
+from ...schemas.auth import (
+    ForgotPasswordRequest,
+    ForgotPasswordResponse,
+    LoginRequest,
+    RegisterRequest,
+    ResetPasswordRequest,
+    TokenResponse,
+)
 from ...services.audit import registrar_auditoria, registrar_evento
 from ..deps import get_client_ip, get_current_user
 from ..serializers import user_session
@@ -60,6 +75,115 @@ def login(payload: LoginRequest, request: Request, db: Session = Depends(get_db)
 
     token = create_access_token(str(usuario.id_usuario), usuario.rol.nombre)
     return {"access_token": token, "token_type": "bearer", "user": user_session(usuario)}
+
+
+def _buscar_usuario(db: Session, identificador: str) -> Usuario | None:
+    identificador = identificador.strip()
+    return db.scalar(
+        select(Usuario).where(
+            or_(
+                func.lower(Usuario.email) == identificador.lower(),
+                Usuario.cedula == identificador,
+                func.lower(Usuario.nombre) == identificador.lower(),
+            )
+        )
+    )
+
+
+@router.post("/forgot-password", response_model=ForgotPasswordResponse)
+def forgot_password(
+    payload: ForgotPasswordRequest, request: Request, db: Session = Depends(get_db)
+) -> dict:
+    usuario = _buscar_usuario(db, payload.identifier)
+    generic_message = (
+        "Si los datos coinciden con una cuenta activa, se generó un código de "
+        "recuperación válido por unos minutos."
+    )
+    if not usuario or not usuario.activo:
+        return {"message": generic_message}
+
+    token = create_reset_token(usuario.id_usuario, usuario.password_hash)
+    registrar_auditoria(
+        db,
+        usuario,
+        "SOLICITAR_RESET",
+        "usuario",
+        usuario.id_usuario,
+        "Solicitud de recuperación de contraseña",
+        get_client_ip(request),
+    )
+    registrar_evento(
+        db,
+        f"Solicitud de recuperación de contraseña para {usuario.email}.",
+        nivel="WARNING",
+        origen="auth",
+    )
+    db.commit()
+
+    response: dict = {"message": generic_message}
+    if settings.password_reset_demo:
+        response["reset_token"] = token
+        response["expires_in_minutes"] = settings.password_reset_expire_minutes
+        response["message"] = (
+            "Código de recuperación generado en modo demostración. "
+            f"Válido por {settings.password_reset_expire_minutes} minutos."
+        )
+    return response
+
+
+@router.post("/reset-password")
+def reset_password(
+    payload: ResetPasswordRequest, request: Request, db: Session = Depends(get_db)
+) -> dict:
+    data = decode_reset_token(payload.token)
+    if not data:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="El código de recuperación es inválido o ya expiró.",
+        )
+    try:
+        user_id = int(data.get("uid", 0))
+    except (TypeError, ValueError):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="El código de recuperación es inválido.",
+        ) from None
+
+    usuario = db.get(Usuario, user_id, with_for_update=True)
+    if not usuario or not usuario.activo:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="La cuenta no está disponible para recuperación.",
+        )
+    if not reset_token_is_current(data, usuario.password_hash):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="El código ya fue utilizado o la contraseña cambió.",
+        )
+    if verify_password(payload.password, usuario.password_hash):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="La nueva contraseña debe ser diferente a la actual.",
+        )
+
+    usuario.password_hash = hash_password(payload.password)
+    registrar_auditoria(
+        db,
+        usuario,
+        "RESET_PASSWORD",
+        "usuario",
+        usuario.id_usuario,
+        "Contraseña restablecida mediante código de recuperación",
+        get_client_ip(request),
+    )
+    registrar_evento(
+        db,
+        f"Contraseña restablecida para {usuario.email}.",
+        nivel="WARNING",
+        origen="auth",
+    )
+    db.commit()
+    return {"message": "Contraseña actualizada. Ya puede iniciar sesión."}
 
 
 @router.post("/register", response_model=TokenResponse, status_code=status.HTTP_201_CREATED)

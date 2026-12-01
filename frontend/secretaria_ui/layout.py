@@ -126,7 +126,7 @@ def build_shell(user: dict, section: str) -> Any:
     title = SECTION_TITLES.get(section, "Portal")
     ui.page_title(f"{title} · Universidad Distribuida 360°")
 
-    with ui.element("div").classes("app-shell"):
+    with ui.element("div").classes("app-shell") as shell:
         with ui.element("aside").classes("sidebar"):
             with ui.element("div").classes("brand"):
                 ui.html('<div class="brand-icon">🎓</div>')
@@ -145,11 +145,20 @@ def build_shell(user: dict, section: str) -> Any:
             with ui.element("div").classes("sidebar-footer"):
                 ui.html('<span class="online-dot"></span> Sistema en línea (Local)')
 
+        ui.element("div").classes("sidebar-backdrop").on(
+            "click", lambda: shell.classes(remove="sidebar-open")
+        )
+
         with ui.element("main").classes("main"):
             with ui.element("header").classes("topbar"):
-                with ui.element("div"):
-                    ui.html('<span class="breadcrumb">Universidad Distribuida 360°</span>')
-                    ui.html(f"<h1>{title}</h1>")
+                with ui.element("div").classes("topbar-heading"):
+                    ui.button(
+                        icon="menu",
+                        on_click=lambda: shell.classes(toggle="sidebar-open"),
+                    ).classes("menu-toggle").props("flat round dense color=white")
+                    with ui.element("div"):
+                        ui.html('<span class="breadcrumb">Universidad Distribuida 360°</span>')
+                        ui.html(f"<h1>{title}</h1>")
                 with ui.element("div").classes("user-area"):
                     clock = ui.label("").classes("clock")
                     ui.timer(

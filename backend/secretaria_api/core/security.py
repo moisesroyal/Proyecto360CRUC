@@ -18,6 +18,9 @@ PBKDF2_ITERATIONS = 260_000
 _PASSWORD_PREFIX = "pbkdf2_sha256"
 
 serializer = URLSafeTimedSerializer(settings.secret_key, salt="secretaria-virtual-auth")
+reset_serializer = URLSafeTimedSerializer(
+    settings.secret_key, salt="secretaria-virtual-password-reset"
+)
 
 
 def hash_password(password: str) -> str:
@@ -55,3 +58,36 @@ def decode_access_token(token: str) -> dict | None:
         return serializer.loads(token, max_age=settings.access_token_expire_minutes * 60)
     except (BadSignature, SignatureExpired):
         return None
+
+
+def _password_fingerprint(stored_hash: str) -> str:
+    """Huella del hash actual: invalida el token cuando la contraseña cambia."""
+    return hashlib.sha256(stored_hash.encode("utf-8")).hexdigest()[:16]
+
+
+def create_reset_token(user_id: int, stored_hash: str) -> str:
+    payload = {
+        "uid": user_id,
+        "fp": _password_fingerprint(stored_hash),
+        "purpose": "password-reset",
+    }
+    return reset_serializer.dumps(payload)
+
+
+def decode_reset_token(token: str) -> dict | None:
+    try:
+        payload = reset_serializer.loads(
+            token, max_age=settings.password_reset_expire_minutes * 60
+        )
+    except (BadSignature, SignatureExpired):
+        return None
+    if not isinstance(payload, dict) or payload.get("purpose") != "password-reset":
+        return None
+    return payload
+
+
+def reset_token_is_current(payload: dict, stored_hash: str) -> bool:
+    fingerprint = payload.get("fp")
+    if not isinstance(fingerprint, str):
+        return False
+    return hmac.compare_digest(fingerprint, _password_fingerprint(stored_hash))

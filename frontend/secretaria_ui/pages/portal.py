@@ -14,7 +14,7 @@ from .student import STUDENT_RENDERERS
 @ui.page("/app/{section}")
 async def portal_page(section: str) -> None:
     apply_theme()
-    user = guard()
+    user = await guard()
     if not user:
         return
 

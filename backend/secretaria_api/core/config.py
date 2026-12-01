@@ -51,6 +51,13 @@ class Settings:
     )
     secret_key: str = _env("SECRET_KEY", "cambia-esta-clave-en-produccion-360")
     access_token_expire_minutes: int = _env_int("ACCESS_TOKEN_EXPIRE_MINUTES", 480)
+    password_reset_expire_minutes: int = _env_int("PASSWORD_RESET_EXPIRE_MINUTES", 15)
+    password_reset_demo: bool = _env("PASSWORD_RESET_DEMO", "true").lower() in {
+        "1",
+        "true",
+        "yes",
+        "on",
+    }
     max_credits_default: int = _env_int("MAX_CREDITS_DEFAULT", 24)
     matricula_fee: float = _env_float("MATRICULA_FEE", 150.0)
 

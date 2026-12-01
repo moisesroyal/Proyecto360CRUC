@@ -84,3 +84,13 @@ async def login(identifier: str, password: str) -> dict:
 
 async def register(payload: dict) -> dict:
     return await ApiClient().post("/auth/register", payload)
+
+
+async def forgot_password(identifier: str) -> dict:
+    return await ApiClient().post("/auth/forgot-password", {"identifier": identifier})
+
+
+async def reset_password(token: str, password: str) -> dict:
+    return await ApiClient().post(
+        "/auth/reset-password", {"token": token, "password": password}
+    )

@@ -47,6 +47,21 @@ class TokenResponse(BaseModel):
     user: UserSession
 
 
+class ForgotPasswordRequest(BaseModel):
+    identifier: str = Field(min_length=3, description="Correo o cédula de la cuenta")
+
+
+class ForgotPasswordResponse(BaseModel):
+    message: str
+    reset_token: str | None = None
+    expires_in_minutes: int | None = None
+
+
+class ResetPasswordRequest(BaseModel):
+    token: str = Field(min_length=10)
+    password: str = Field(min_length=8, max_length=128)
+
+
 class UserMe(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 

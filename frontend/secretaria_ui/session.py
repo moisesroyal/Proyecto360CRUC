@@ -1,4 +1,10 @@
-"""Sesión del usuario en el frontend (cookie firmada de NiceGUI)."""
+"""Sesión del usuario en el frontend.
+
+La sesión se guarda en ``app.storage.tab`` para que cada pestaña del navegador
+tenga su propia identidad. Usar ``app.storage.user`` compartía la sesión entre
+todas las pestañas (una cookie por navegador), de modo que iniciar sesión como
+estudiante en otra ventana sobrescribía la sesión del administrador.
+"""
 from __future__ import annotations
 
 from nicegui import app, ui
@@ -9,22 +15,30 @@ ADMIN_ROLES = {"admin", "admin_facultad", "coordinador", "secretaria"}
 SUPERADMIN_ROLES = {"admin"}
 
 
+async def ensure_tab_storage() -> bool:
+    """Espera la conexión del cliente y confirma que el almacenamiento por pestaña
+    esté disponible. Debe llamarse al inicio de cada página."""
+    client = ui.context.client
+    await client.connected()
+    return client.has_socket_connection
+
+
 def set_session(token: str, user: dict) -> None:
-    app.storage.user["token"] = token
-    app.storage.user["user"] = user
+    app.storage.tab["token"] = token
+    app.storage.tab["user"] = user
 
 
 def clear_session() -> None:
-    app.storage.user.pop("token", None)
-    app.storage.user.pop("user", None)
+    app.storage.tab.pop("token", None)
+    app.storage.tab.pop("user", None)
 
 
 def get_token() -> str | None:
-    return app.storage.user.get("token")
+    return app.storage.tab.get("token")
 
 
 def get_user() -> dict | None:
-    return app.storage.user.get("user")
+    return app.storage.tab.get("user")
 
 
 def is_authenticated() -> bool:
@@ -54,7 +68,9 @@ def redirect_to_login() -> None:
     ui.navigate.to("/login")
 
 
-def guard() -> dict | None:
+async def guard() -> dict | None:
+    if not await ensure_tab_storage():
+        return None
     user = get_user()
     if not get_token() or not user:
         redirect_to_login()
