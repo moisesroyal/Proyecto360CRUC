@@ -30,15 +30,21 @@ from ...components import (
     timeline,
     tone_for,
 )
-from ...session import api
+from ...session import api, can
 from .common import DIAS, _dialog_card, _field, _map, _select
 
 
 async def render_transactions(user: dict) -> None:
     transactions = await api().get("/infrastructure/transactions")
+    can_simulate = can(user, "infraestructura", "A")
     page_intro(
         "Monitor de transacciones distribuidas con el protocolo de confirmación de "
-        "dos fases (2PC). Puede simular una transacción exitosa o un rollback."
+        "dos fases (2PC). "
+        + (
+            "Puede simular una transacción exitosa o un rollback."
+            if can_simulate
+            else "Esta vista es de solo lectura para su rol."
+        )
     )
     with ui.element("div").classes("mini-actions"):
         sim_badge()
@@ -69,52 +75,61 @@ async def render_transactions(user: dict) -> None:
 
     with grid("grid-2"):
         with card("Simular transacción 2PC", "Nueva operación distribuida"):
-            ui.label("Tipo de operación").style(
-                "font-size:12px;font-weight:700;color:var(--muted)"
-            )
-            tipo_state = {"value": "Actualización"}
-            pill_refs = {}
+            if can_simulate:
+                ui.label("Tipo de operación").style(
+                    "font-size:12px;font-weight:700;color:var(--muted)"
+                )
+                tipo_state = {"value": "Actualización"}
+                pill_refs = {}
 
-            def select_tipo(value: str) -> None:
-                tipo_state["value"] = value
-                for option, btn in pill_refs.items():
-                    active = option == value
-                    btn.classes(
-                        add="pill-btn-active" if active else None,
-                        remove=None if active else "pill-btn-active",
-                    )
+                def select_tipo(value: str) -> None:
+                    tipo_state["value"] = value
+                    for option, btn in pill_refs.items():
+                        active = option == value
+                        btn.classes(
+                            add="pill-btn-active" if active else None,
+                            remove=None if active else "pill-btn-active",
+                        )
 
-            pill_box = ui.element("div").classes("w-full").style(
-                "display:flex;gap:8px;flex-wrap:wrap"
-            )
-            with pill_box:
-                for option in ("Actualización", "Inserción", "Consulta"):
-                    pill_refs[option] = ui.button(
-                        option,
-                        on_click=lambda v=option: select_tipo(v),
-                    ).props("flat no-caps unelevated dense").classes("pill-btn")
-            select_tipo("Actualización")
+                pill_box = ui.element("div").classes("w-full").style(
+                    "display:flex;gap:8px;flex-wrap:wrap"
+                )
+                with pill_box:
+                    for option in ("Actualización", "Inserción", "Consulta"):
+                        pill_refs[option] = ui.button(
+                            option,
+                            on_click=lambda v=option: select_tipo(v),
+                        ).props("flat no-caps unelevated dense").classes("pill-btn")
+                select_tipo("Actualización")
 
-            ui.label("Nodos involucrados").style(
-                "font-size:12px;font-weight:700;color:var(--muted)"
-            )
-            nodos = (
-                ui.number(value=3, min=1, max=10)
-                .props("outlined dense")
-                .classes("w-full")
-            )
+                ui.label("Nodos involucrados").style(
+                    "font-size:12px;font-weight:700;color:var(--muted)"
+                )
+                nodos = (
+                    ui.number(value=3, min=1, max=10)
+                    .props("outlined dense")
+                    .classes("w-full")
+                )
 
-            with ui.element("div").classes("w-full").style(
-                "display:flex;align-items:center;justify-content:space-between;gap:12px;"
-                "padding-top:14px;border-top:1px solid var(--border)"
-            ):
-                rollback = ui.checkbox("Forzar ROLLBACK en la transacción")
-                ui.button(
-                    "Ejecutar simulación",
-                    on_click=lambda: simulate(
-                        tipo_state["value"], int(nodos.value or 3), bool(rollback.value)
-                    ),
-                ).classes("primary-btn").style("margin-top:0").props("no-caps unelevated")
+                with ui.element("div").classes("w-full").style(
+                    "display:flex;align-items:center;justify-content:space-between;gap:12px;"
+                    "padding-top:14px;border-top:1px solid var(--border)"
+                ):
+                    rollback = ui.checkbox("Forzar ROLLBACK en la transacción")
+                    ui.button(
+                        "Ejecutar simulación",
+                        on_click=lambda: simulate(
+                            tipo_state["value"], int(nodos.value or 3), bool(rollback.value)
+                        ),
+                    ).classes("primary-btn").style("margin-top:0").props("no-caps unelevated")
+            else:
+                alert(
+                    "Su rol puede consultar el historial y el modelo 2PC, pero no "
+                    "ejecutar simulaciones de transacciones.",
+                    "info",
+                )
+                stat_line("Protocolo", "Confirmación de dos fases (2PC)")
+                stat_line("Modo", "Solo lectura")
         with card("Fases del protocolo (modelo)", "Confirmación de dos fases — simulación"):
             timeline(
                 [

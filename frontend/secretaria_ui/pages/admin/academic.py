@@ -30,7 +30,7 @@ from ...components import (
     timeline,
     tone_for,
 )
-from ...session import api
+from ...session import api, can
 from .common import DIAS, _dialog_card, _field, _map, _select
 
 
@@ -52,9 +52,12 @@ async def render_academic(user: dict) -> None:
     plan_opts = options(planes, "nombre", "id_plan")
     materia_opts = {m["id_materia"]: f"{m['codigo']} · {m['nombre']}" for m in materias}
 
+    can_create_structure = can(user, "estructura", "C")
+    can_edit_plans = can(user, "planes", "A") or can(user, "planes", "C")
     page_intro(
         "Estructura académica de la universidad: sedes, facultades, escuelas, carreras, "
-        "planes de estudio, materias y períodos."
+        "planes de estudio, materias y períodos. Las acciones disponibles dependen de "
+        "los permisos del rol."
     )
     kpis(
         [
@@ -66,17 +69,23 @@ async def render_academic(user: dict) -> None:
     )
 
     def open_facultad() -> None:
-        dialog, box = _dialog_card("Nueva facultad")
+        dialog, box = _dialog_card("Nueva facultad", "Registre la unidad académica y su sede.")
         with box:
             nombre = _field("Nombre")
             codigo = _field("Código")
             sede = _select("Sede", sede_opts)
 
             async def save() -> None:
+                if not (nombre.value or "").strip() or not (codigo.value or "").strip():
+                    ui.notify("Complete el nombre y el código de la facultad.", type="warning")
+                    return
+                if not sede.value:
+                    ui.notify("Seleccione la sede de la facultad.", type="warning")
+                    return
                 try:
                     await client.post(
                         "/academic/facultades",
-                        {"nombre": nombre.value, "codigo": codigo.value, "id_sede": int(sede.value) if sede.value else None},
+                        {"nombre": nombre.value.strip(), "codigo": codigo.value.strip(), "id_sede": int(sede.value)},
                     )
                     dialog.close()
                     ui.navigate.to("/app/academic")
@@ -89,7 +98,7 @@ async def render_academic(user: dict) -> None:
         dialog.open()
 
     def open_carrera() -> None:
-        dialog, box = _dialog_card("Nueva carrera")
+        dialog, box = _dialog_card("Nueva carrera", "La carrera debe pertenecer a una escuela existente.")
         with box:
             nombre = _field("Nombre")
             codigo = _field("Código")
@@ -97,13 +106,19 @@ async def render_academic(user: dict) -> None:
             escuela = _select("Escuela", escuela_opts)
 
             async def save() -> None:
+                if not (nombre.value or "").strip() or not (codigo.value or "").strip():
+                    ui.notify("Complete el nombre y el código de la carrera.", type="warning")
+                    return
+                if not escuela.value:
+                    ui.notify("Seleccione la escuela de la carrera.", type="warning")
+                    return
                 try:
                     await client.post(
                         "/academic/carreras",
                         {
-                            "nombre": nombre.value,
-                            "codigo": codigo.value,
-                            "titulo": titulo.value or None,
+                            "nombre": nombre.value.strip(),
+                            "codigo": codigo.value.strip(),
+                            "titulo": (titulo.value or "").strip() or None,
                             "id_escuela": int(escuela.value),
                         },
                     )
@@ -118,7 +133,7 @@ async def render_academic(user: dict) -> None:
         dialog.open()
 
     def open_materia() -> None:
-        dialog, box = _dialog_card("Nueva materia")
+        dialog, box = _dialog_card("Nueva materia", "Defina el código, la carga horaria y los créditos.")
         with box:
             codigo = _field("Código", placeholder="IS-417")
             nombre = _field("Nombre")
@@ -127,12 +142,15 @@ async def render_academic(user: dict) -> None:
             practicas = ui.number("Horas prácticas", value=2, min=0).props("outlined dense").classes("w-full")
 
             async def save() -> None:
+                if not (codigo.value or "").strip() or not (nombre.value or "").strip():
+                    ui.notify("Complete el código y el nombre de la materia.", type="warning")
+                    return
                 try:
                     await client.post(
                         "/academic/materias",
                         {
-                            "codigo": codigo.value,
-                            "nombre": nombre.value,
+                            "codigo": codigo.value.strip(),
+                            "nombre": nombre.value.strip(),
                             "creditos": int(creditos.value or 3),
                             "horas_teoricas": int(teoricas.value or 0),
                             "horas_practicas": int(practicas.value or 0),
@@ -149,7 +167,7 @@ async def render_academic(user: dict) -> None:
         dialog.open()
 
     def open_plan() -> None:
-        dialog, box = _dialog_card("Nuevo plan de estudio")
+        dialog, box = _dialog_card("Nuevo plan de estudio", "El plan agrupa las materias por carrera y nivel.")
         with box:
             nombre = _field("Nombre", placeholder="Plan 2027")
             anio = ui.number("Año", value=2027, min=2000, max=2100).props("outlined dense").classes("w-full")
@@ -157,11 +175,17 @@ async def render_academic(user: dict) -> None:
             creditos = ui.number("Créditos totales", value=220, min=0).props("outlined dense").classes("w-full")
 
             async def save() -> None:
+                if not (nombre.value or "").strip():
+                    ui.notify("Ingrese el nombre del plan.", type="warning")
+                    return
+                if not carrera.value:
+                    ui.notify("Seleccione la carrera del plan.", type="warning")
+                    return
                 try:
                     await client.post(
                         "/academic/planes",
                         {
-                            "nombre": nombre.value,
+                            "nombre": nombre.value.strip(),
                             "anio": int(anio.value or 2027),
                             "id_carrera": int(carrera.value),
                             "creditos_totales": int(creditos.value or 0),
@@ -177,14 +201,23 @@ async def render_academic(user: dict) -> None:
                 ui.button("Guardar", on_click=save).classes("primary-btn").props("no-caps unelevated")
         dialog.open()
 
-    with ui.element("div").classes("mini-actions").style("margin-bottom:14px"):
-        for label, handler in (
-            ("Nueva facultad", open_facultad),
-            ("Nueva carrera", open_carrera),
-            ("Nueva materia", open_materia),
-            ("Nuevo plan", open_plan),
-        ):
-            ui.button(label, on_click=handler).classes("primary-btn").props("no-caps unelevated")
+    if can_create_structure:
+        with ui.element("div").classes("mini-actions").style("margin-bottom:14px"):
+            for label, icon, handler in (
+                ("Nueva facultad", "account_balance", open_facultad),
+                ("Nueva carrera", "school", open_carrera),
+                ("Nueva materia", "menu_book", open_materia),
+                ("Nuevo plan", "fact_check", open_plan),
+            ):
+                ui.button(label, icon=icon, on_click=handler).classes(
+                    "primary-btn"
+                ).props("no-caps unelevated")
+    else:
+        alert(
+            "Su rol tiene acceso de consulta a la estructura académica. Para crear o "
+            "modificar registros, utilice una cuenta con permisos de edición.",
+            "info",
+        )
 
     with grid("grid-2"):
         with card("Sedes", "Presencia regional"):
@@ -217,27 +250,33 @@ async def render_academic(user: dict) -> None:
             ],
         )
 
-    with card("Agregar materia al plan", "Plan de estudios"):
-        plan_sel = _select("Plan", plan_opts)
-        materia_sel = _select("Materia", materia_opts)
-        nivel = ui.number("Nivel", value=1, min=1).props("outlined dense").classes("w-full")
+    if can_edit_plans:
+        with card("Agregar materia al plan", "Vincule una materia existente a un plan de estudios"):
+            plan_sel = _select("Plan", plan_opts)
+            materia_sel = _select("Materia", materia_opts)
+            nivel = ui.number("Nivel", value=1, min=1).props("outlined dense").classes("w-full")
 
-        async def add_plan_materia() -> None:
-            try:
-                await client.post(
-                    "/academic/planes/materias",
-                    {"id_plan": int(plan_sel.value), "id_materia": int(materia_sel.value), "nivel": int(nivel.value or 1)},
-                )
-                ui.notify("Materia agregada al plan.", type="positive")
-            except (ApiError, TypeError) as exc:
-                ui.notify(str(getattr(exc, "detail", exc)), type="negative")
+            async def add_plan_materia() -> None:
+                if not plan_sel.value or not materia_sel.value:
+                    ui.notify("Seleccione el plan y la materia.", type="warning")
+                    return
+                try:
+                    await client.post(
+                        "/academic/planes/materias",
+                        {"id_plan": int(plan_sel.value), "id_materia": int(materia_sel.value), "nivel": int(nivel.value or 1)},
+                    )
+                    ui.notify("Materia agregada al plan.", type="positive")
+                except (ApiError, TypeError) as exc:
+                    ui.notify(str(getattr(exc, "detail", exc)), type="negative")
 
-        ui.button("Agregar al plan", on_click=add_plan_materia).classes("primary-btn").props("no-caps unelevated")
+            ui.button("Agregar al plan", icon="add", on_click=add_plan_materia).classes("primary-btn").props("no-caps unelevated")
 
 
 async def render_periods(user: dict) -> None:
     client = api()
     periodos = await client.get("/academic/periodos")
+    can_create = can(user, "periodos", "C")
+    can_update = can(user, "periodos", "A")
     page_intro(
         "Gestión del calendario académico y de la ventana de matrícula. Solo un período "
         "debe permanecer con la matrícula abierta."
@@ -261,22 +300,35 @@ async def render_periods(user: dict) -> None:
             ui.notify(exc.detail, type="negative")
 
     def open_create() -> None:
-        dialog, box = _dialog_card("Nuevo período")
+        dialog, box = _dialog_card(
+            "Nuevo período", "Defina el calendario y el límite de créditos por estudiante."
+        )
         with box:
             nombre = _field("Nombre", placeholder="2027-II")
             anio = ui.number("Año", value=2027, min=2000, max=2100).props("outlined dense").classes("w-full")
             numero = ui.number("Número", value=2, min=1, max=3).props("outlined dense").classes("w-full")
-            inicio = _field("Fecha inicio", value="2027-08-01", placeholder="AAAA-MM-DD")
-            fin = _field("Fecha fin", value="2027-12-15", placeholder="AAAA-MM-DD")
+            inicio = _field("Fecha de inicio *", value="2027-08-01")
+            inicio.props("type=date")
+            fin = _field("Fecha de fin *", value="2027-12-15")
+            fin.props("type=date")
             max_creditos = ui.number("Máximo de créditos", value=24, min=1).props("outlined dense").classes("w-full")
             estado = _select("Estado", {"planificado": "planificado", "abierto": "abierto", "cerrado": "cerrado"}, "planificado")
 
             async def save() -> None:
+                if not (nombre.value or "").strip():
+                    ui.notify("Ingrese el nombre del período.", type="warning")
+                    return
+                if not inicio.value or not fin.value:
+                    ui.notify("Complete las fechas de inicio y fin.", type="warning")
+                    return
+                if str(inicio.value) > str(fin.value):
+                    ui.notify("La fecha de inicio no puede ser posterior a la fecha de fin.", type="warning")
+                    return
                 try:
                     await client.post(
                         "/academic/periodos",
                         {
-                            "nombre": nombre.value,
+                            "nombre": nombre.value.strip(),
                             "anio": int(anio.value),
                             "numero": int(numero.value),
                             "fecha_inicio": inicio.value,
@@ -296,18 +348,33 @@ async def render_periods(user: dict) -> None:
                 ui.button("Guardar", on_click=save).classes("primary-btn").props("no-caps unelevated")
         dialog.open()
 
-    ui.button("Nuevo período", on_click=open_create).classes("primary-btn").props("no-caps unelevated")
-    for period in periodos:
-        entity_row(
-            f"{period['nombre']} · {period['estado']}",
-            f"{fmt_date(period['fecha_inicio'])} al {fmt_date(period['fecha_fin'])} · "
-            f"máximo {period['max_creditos']} créditos · matrícula "
-            f"{'abierta' if period['matricula_abierta'] else 'cerrada'}",
-            [
-                (
-                    "Cerrar matrícula" if period["matricula_abierta"] else "Abrir matrícula",
-                    partial(toggle, period["id_periodo"], not period["matricula_abierta"]),
-                    "danger" if period["matricula_abierta"] else "ok",
-                )
-            ],
+    if can_create:
+        ui.button("Nuevo período", icon="add", on_click=open_create).classes(
+            "primary-btn"
+        ).props("no-caps unelevated")
+    else:
+        alert(
+            "Su rol puede consultar el calendario académico, pero no crear períodos "
+            "ni modificar la ventana de matrícula.",
+            "info",
         )
+    with card("Calendario académico", "Períodos registrados y estado de matrícula"):
+        for period in periodos:
+            actions = (
+                [
+                    (
+                        "Cerrar matrícula" if period["matricula_abierta"] else "Abrir matrícula",
+                        partial(toggle, period["id_periodo"], not period["matricula_abierta"]),
+                        "danger" if period["matricula_abierta"] else "ok",
+                    )
+                ]
+                if can_update
+                else None
+            )
+            entity_row(
+                f"{period['nombre']} · {period['estado']}",
+                f"{fmt_date(period['fecha_inicio'])} al {fmt_date(period['fecha_fin'])} · "
+                f"máximo {period['max_creditos']} créditos · matrícula "
+                f"{'abierta' if period['matricula_abierta'] else 'cerrada'}",
+                actions,
+            )

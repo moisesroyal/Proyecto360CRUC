@@ -4,8 +4,8 @@ from __future__ import annotations
 from nicegui import ui
 
 from ..api_client import ApiError
-from ..layout import ADMIN_NAV, STUDENT_NAV, build_shell
-from ..session import ADMIN_ROLES, clear_session, guard
+from ..layout import build_shell, sections_for_role
+from ..session import clear_session, guard
 from ..theme import apply_theme
 from .admin import ADMIN_RENDERERS
 from .student import STUDENT_RENDERERS
@@ -19,15 +19,8 @@ async def portal_page(section: str) -> None:
         return
 
     role = user.get("rol", "estudiante")
-    if role in ADMIN_ROLES:
-        allowed = {key for group in ADMIN_NAV for key, _, _ in group["items"]}
-        renderers = ADMIN_RENDERERS
-    elif role == "estudiante":
-        allowed = {key for group in STUDENT_NAV for key, _, _ in group["items"]}
-        renderers = STUDENT_RENDERERS
-    else:
-        allowed = {"dashboard", "grades", "courses"}
-        renderers = ADMIN_RENDERERS
+    allowed = sections_for_role(role)
+    renderers = STUDENT_RENDERERS if role == "estudiante" else ADMIN_RENDERERS
 
     if section not in allowed:
         ui.navigate.to("/app/dashboard")

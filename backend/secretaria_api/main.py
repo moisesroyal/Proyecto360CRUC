@@ -11,11 +11,14 @@ from .api.routers import (
     enrollment,
     grades,
     infrastructure,
+    load_test,
     payments,
+    receipts,
     users,
 )
 from .core.config import settings
 from .core.database import engine
+from .core.rate_limit import RateLimitMiddleware
 from .models import Base
 
 
@@ -40,6 +43,7 @@ def create_app() -> FastAPI:
         allow_methods=["*"],
         allow_headers=["*"],
     )
+    app.add_middleware(RateLimitMiddleware)
 
     @app.get("/health", tags=["Sistema"])
     def health() -> dict:
@@ -60,8 +64,10 @@ def create_app() -> FastAPI:
         academic.router,
         users.router,
         enrollment.router,
+        load_test.router,
         grades.router,
         payments.router,
+        receipts.router,
         infrastructure.router,
     ):
         app.include_router(router, prefix="/api")

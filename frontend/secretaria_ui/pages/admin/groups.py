@@ -30,7 +30,7 @@ from ...components import (
     timeline,
     tone_for,
 )
-from ...session import api
+from ...session import api, can
 from .common import DIAS, _dialog_card, _field, _map, _select
 
 
@@ -51,6 +51,7 @@ async def render_groups(user: dict) -> None:
     profesor_opts = {p["id_profesor"]: p["nombre"] for p in profesores}
     aula_opts = {a["id_aula"]: f"{a['nombre']} · {a['sede']}" for a in aulas}
 
+    can_create = can(user, "carga", "C")
     page_intro(
         "Oferta académica por período: grupos, cupos, docentes, aulas y horarios. "
         "La creación de un grupo permite configurar su primer horario."
@@ -65,7 +66,7 @@ async def render_groups(user: dict) -> None:
     )
 
     def open_create() -> None:
-        dialog, box = _dialog_card("Nuevo grupo")
+        dialog, box = _dialog_card("Nuevo grupo", "Configure la materia, el período, el cupo y el primer horario.")
         with box:
             codigo = _field("Código del grupo", placeholder="IS-417-A")
             materia = _select("Materia", materia_opts)
@@ -79,6 +80,18 @@ async def render_groups(user: dict) -> None:
             fin = _field("Hora fin", value="18:00", placeholder="HH:MM")
 
             async def save() -> None:
+                if not (codigo.value or "").strip():
+                    ui.notify("Ingrese el código del grupo.", type="warning")
+                    return
+                if not materia.value or not periodo.value or not sede.value:
+                    ui.notify("Seleccione materia, período y sede.", type="warning")
+                    return
+                if not aula.value or not inicio.value or not fin.value:
+                    ui.notify("Complete el aula y el horario del grupo.", type="warning")
+                    return
+                if str(inicio.value) >= str(fin.value):
+                    ui.notify("La hora de inicio debe ser anterior a la hora de fin.", type="warning")
+                    return
                 try:
                     payload = {
                         "id_materia": int(materia.value),
@@ -109,7 +122,15 @@ async def render_groups(user: dict) -> None:
                 ui.button("Guardar", on_click=save).classes("primary-btn").props("no-caps unelevated")
         dialog.open()
 
-    ui.button("Nuevo grupo", on_click=open_create).classes("primary-btn").props("no-caps unelevated")
+    if can_create:
+        ui.button("Nuevo grupo", icon="add", on_click=open_create).classes(
+            "primary-btn"
+        ).props("no-caps unelevated")
+    else:
+        alert(
+            "Su rol puede consultar la oferta académica, pero no crear grupos ni horarios.",
+            "info",
+        )
     with card("Grupos y horarios", "Oferta por período"):
         table(
             ["Código", "Materia", "Período", "Sede", "Profesor", "Cupos", "Horario", "Estado"],

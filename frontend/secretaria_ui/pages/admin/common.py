@@ -16,10 +16,15 @@ def _slug(value: str) -> str:
     return value.lower()
 
 
-def _dialog_card(title: str):
+def _dialog_card(title: str, subtitle: str | None = None):
     dialog = ui.dialog()
-    with dialog, ui.card().classes("card").style("min-width:420px;max-width:560px;width:100%"):
-        ui.html(f"<h2>{esc(title)}</h2>")
+    with dialog, ui.card().classes("card").style(
+        "min-width:min(560px, 92vw);max-width:640px;width:100%"
+    ):
+        with ui.element("div").classes("dialog-heading"):
+            ui.html(f'<h2 class="dialog-title">{esc(title)}</h2>')
+            if subtitle:
+                ui.html(f'<p class="dialog-subtitle">{esc(subtitle)}</p>')
         ui.separator().classes("q-my-sm")
         box = ui.column().classes("w-full gap-3")
     return dialog, box
@@ -42,7 +47,10 @@ def _map(nodes: list[dict]) -> None:
     cards = []
     for node in nodes:
         slug = _slug(node["nombre"]).replace("á", "a").replace("é", "e")
-        css = positions.get(slug, "cocle")
+        css = next(
+            (value for key, value in positions.items() if key in slug),
+            "cocle",
+        )
         tone = "green" if node["estado"] == "online" else "red"
         cards.append(
             f'<div class="node {css}"><div class="node-icon" style="color:var(--{tone})">◉</div>'

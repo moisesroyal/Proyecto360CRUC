@@ -145,12 +145,9 @@ def obtener_usuario(
 def crear_usuario(
     payload: UsuarioCreate,
     request: Request,
-    usuario_actual: Usuario = Depends(require_admin),
+    usuario_actual: Usuario = Depends(require_superadmin),
     db: Session = Depends(get_db),
 ):
-    if usuario_actual.rol.nombre != "admin" and payload.id_rol != 0:
-        pass
-
     existente = db.scalar(
         select(Usuario).where(
             (func.lower(Usuario.email) == payload.email.lower())
@@ -224,7 +221,7 @@ def cambiar_estado_usuario(
     id_usuario: int,
     payload: UsuarioStatusUpdate,
     request: Request,
-    usuario_actual: Usuario = Depends(require_admin),
+    usuario_actual: Usuario = Depends(require_superadmin),
     db: Session = Depends(get_db),
 ):
     usuario = db.scalar(

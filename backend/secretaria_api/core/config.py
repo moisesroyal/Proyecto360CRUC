@@ -61,6 +61,28 @@ class Settings:
     max_credits_default: int = _env_int("MAX_CREDITS_DEFAULT", 24)
     matricula_fee: float = _env_float("MATRICULA_FEE", 150.0)
 
+    db_pool_size: int = _env_int("DB_POOL_SIZE", 10)
+    db_max_overflow: int = _env_int("DB_MAX_OVERFLOW", 30)
+    db_pool_timeout: int = _env_int("DB_POOL_TIMEOUT", 30)
+    db_pool_recycle: int = _env_int("DB_POOL_RECYCLE", 1800)
+    db_statement_timeout_ms: int = _env_int("DB_STATEMENT_TIMEOUT_MS", 30000)
+
+    rate_limit_enabled: bool = _env("RATE_LIMIT_ENABLED", "true").lower() in {
+        "1",
+        "true",
+        "yes",
+        "on",
+    }
+    rate_limit_per_minute: int = _env_int("RATE_LIMIT_PER_MINUTE", 600)
+
+    load_test_enabled: bool = _env("LOAD_TEST_ENABLED", "true").lower() in {
+        "1",
+        "true",
+        "yes",
+        "on",
+    }
+    load_test_max_students: int = _env_int("LOAD_TEST_MAX_STUDENTS", 200)
+
     cors_origins: list[str] = field(
         default_factory=lambda: _env_list(
             "CORS_ORIGINS",

@@ -12,6 +12,7 @@ from .infrastructure import render_fragmentation
 from .grades import render_grades
 from .groups import render_groups
 from .infrastructure import render_infrastructure
+from .load_test import render_load_test
 from .payments import render_payments
 from .academic import render_periods
 from .transactions import render_queries
@@ -36,6 +37,7 @@ ADMIN_RENDERERS = {
     "periods": render_periods,
     "groups": render_groups,
     "enrollments": render_enrollments,
+    "load_test": render_load_test,
     "grades": render_grades,
     "payments": render_payments,
     "audit": render_audit,

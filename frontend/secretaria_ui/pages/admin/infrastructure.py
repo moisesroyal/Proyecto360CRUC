@@ -30,7 +30,7 @@ from ...components import (
     timeline,
     tone_for,
 )
-from ...session import api
+from ...session import api, can
 from .common import DIAS, _dialog_card, _field, _map, _select
 
 
@@ -39,9 +39,14 @@ async def render_infrastructure(user: dict) -> None:
     online = sum(1 for n in nodes if n["estado"] == "online")
     avg_latency = round(sum(n["latencia_ms"] for n in nodes) / len(nodes), 1) if nodes else 0
     avg_repl = round(sum(n["replicacion_pct"] for n in nodes) / len(nodes), 1) if nodes else 0
+    can_manage = can(user, "infraestructura", "A")
     page_intro(
         "Monitoreo de los nodos que componen la base de datos distribuida. "
-        "Puede alternar la disponibilidad de cada nodo para simular fallos."
+        + (
+            "Puede alternar la disponibilidad de cada nodo para simular fallos."
+            if can_manage
+            else "Esta vista es de solo lectura para su rol."
+        )
     )
     with ui.element("div").classes("mini-actions"):
         sim_badge()
@@ -70,23 +75,35 @@ async def render_infrastructure(user: dict) -> None:
         with card("Mapa de la red", "Latencia por nodo"):
             _map(nodes)
         with card("Acciones de infraestructura", "Simulación de fallos"):
-            alert(
-                "Al desconectar un nodo se detiene la replicación y los enlaces se "
-                "marcan como degradados.",
-                "warning",
-            )
-            for node in nodes:
-                entity_row(
-                    f"{node['nombre']} · {node['estado']}",
-                    f"{node['host']} · {node['latencia_ms']} ms · réplica {node['replicacion_pct']}%",
-                    [
-                        (
-                            "Conectar" if node["estado"] == "offline" else "Desconectar",
-                            partial(toggle_node, node["id_nodo"]),
-                            "ok" if node["estado"] == "offline" else "danger",
-                        )
-                    ],
+            if can_manage:
+                alert(
+                    "Al desconectar un nodo se detiene la replicación y los enlaces se "
+                    "marcan como degradados.",
+                    "warning",
                 )
+                for node in nodes:
+                    entity_row(
+                        f"{node['nombre']} · {node['estado']}",
+                        f"{node['host']} · {node['latencia_ms']} ms · réplica {node['replicacion_pct']}%",
+                        [
+                            (
+                                "Conectar" if node["estado"] == "offline" else "Desconectar",
+                                partial(toggle_node, node["id_nodo"]),
+                                "ok" if node["estado"] == "offline" else "danger",
+                            )
+                        ],
+                    )
+            else:
+                alert(
+                    "Su rol puede consultar el estado de la infraestructura, pero no "
+                    "simular fallos ni modificar nodos.",
+                    "info",
+                )
+                for node in nodes:
+                    entity_row(
+                        f"{node['nombre']} · {node['estado']}",
+                        f"{node['host']} · {node['latencia_ms']} ms · réplica {node['replicacion_pct']}%",
+                    )
 
     with card("Detalle de nodos", "Información técnica"):
         table(

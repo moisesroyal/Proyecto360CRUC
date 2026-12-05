@@ -130,6 +130,10 @@ class PeriodoCreate(BaseModel):
     max_creditos: int = 24
 
 
+class PeriodoMatriculaUpdate(BaseModel):
+    matricula_abierta: bool | None = None
+
+
 class PeriodoOut(ORMModel):
     id_periodo: int
     nombre: str

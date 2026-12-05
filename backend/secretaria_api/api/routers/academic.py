@@ -35,6 +35,7 @@ from ...schemas.academic import (
     GrupoCreate,
     MateriaCreate,
     PeriodoCreate,
+    PeriodoMatriculaUpdate,
     PlanCreate,
     PlanMateriaCreate,
     PrerrequisitoCreate,
@@ -85,7 +86,11 @@ def catalog(
                 "id_carrera": c.id_carrera,
                 "nombre": c.nombre,
                 "codigo": c.codigo,
+                "titulo": c.titulo,
+                "activo": c.activo,
                 "id_escuela": c.id_escuela,
+                "escuela": c.escuela.nombre if c.escuela else None,
+                "facultad": c.escuela.facultad.nombre if c.escuela and c.escuela.facultad else None,
             }
             for c in db.scalars(select(Carrera).order_by(Carrera.nombre)).all()
         ],
@@ -410,14 +415,27 @@ def crear_periodo(
 @router.patch("/periodos/{id_periodo}/matricula")
 def toggle_matricula(
     id_periodo: int,
+    payload: PeriodoMatriculaUpdate | None = None,
     usuario: Usuario = Depends(require_admin),
     db: Session = Depends(get_db),
 ):
     periodo = db.get(PeriodoAcademico, id_periodo)
     if not periodo:
         raise HTTPException(status_code=404, detail="Período no encontrado.")
-    periodo.matricula_abierta = not periodo.matricula_abierta
-    periodo.estado = EstadoPeriodo.ABIERTO if periodo.matricula_abierta else EstadoPeriodo.CERRADO
+    abrir = (
+        payload.matricula_abierta
+        if payload and payload.matricula_abierta is not None
+        else not periodo.matricula_abierta
+    )
+    if abrir:
+        for otro in db.scalars(
+            select(PeriodoAcademico).where(PeriodoAcademico.id_periodo != id_periodo)
+        ).all():
+            if otro.matricula_abierta:
+                otro.matricula_abierta = False
+                otro.estado = EstadoPeriodo.CERRADO
+    periodo.matricula_abierta = abrir
+    periodo.estado = EstadoPeriodo.ABIERTO if abrir else EstadoPeriodo.CERRADO
     registrar_auditoria(
         db,
         usuario,
@@ -543,6 +561,7 @@ def crear_grupo(
 @router.get("/ofertas")
 def ofertas_disponibles(
     periodo_id: int | None = Query(default=None),
+    carrera_id: int | None = Query(default=None),
     usuario: Usuario = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
@@ -561,11 +580,21 @@ def ofertas_disponibles(
             raise HTTPException(status_code=404, detail="No hay un período con matrícula abierta.")
         periodo_id = periodo.id_periodo
 
-    grupos = db.scalars(
-        _grupo_query()
-        .where(Grupo.id_periodo == periodo_id, Grupo.estado == EstadoGrupo.ABIERTO)
-        .order_by(Grupo.codigo)
-    ).all()
+    consulta = _grupo_query().where(
+        Grupo.id_periodo == periodo_id, Grupo.estado == EstadoGrupo.ABIERTO
+    )
+    if carrera_id is not None:
+        carrera = db.get(Carrera, carrera_id)
+        if not carrera or not carrera.activo:
+            raise HTTPException(status_code=404, detail="Carrera no disponible.")
+        consulta = consulta.where(
+            Grupo.id_materia.in_(
+                select(PlanMateria.id_materia)
+                .join(PlanEstudio, PlanEstudio.id_plan == PlanMateria.id_plan)
+                .where(PlanEstudio.id_carrera == carrera_id)
+            )
+        )
+    grupos = db.scalars(consulta.order_by(Grupo.codigo)).all()
 
     matriculados = set(
         db.scalars(

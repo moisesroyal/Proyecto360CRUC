@@ -36,7 +36,8 @@ async def login_page() -> None:
     with ui.element("div").classes("auth-body"):
         with ui.element("main").classes("auth-shell"):
             with ui.element("section").classes("auth-brand"):
-                ui.html('<div class="auth-logo">🎓</div>')
+                with ui.element("div").classes("auth-logo"):
+                    ui.icon("school")
                 ui.html("<h1>Universidad<br>Distribuida 360°</h1>")
                 ui.html(
                     "<p>Plataforma de gestión académica multisede.<br>"

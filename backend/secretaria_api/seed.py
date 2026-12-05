@@ -181,6 +181,13 @@ def seed_estructura(db: Session) -> dict:
         ("Panamá", "Ciudad de Panamá", "Panamá"),
         ("Coclé", "Penonomé", "Coclé"),
         ("Veraguas", "Santiago", "Veraguas"),
+        ("Chiriquí", "David", "Chiriquí"),
+        ("Bocas del Toro", "Changuinola", "Bocas del Toro"),
+        ("Colón", "Colón", "Colón"),
+        ("Darién", "Chepigana", "Darién"),
+        ("Herrera", "Chitré", "Herrera"),
+        ("Los Santos", "Las Tablas", "Los Santos"),
+        ("Panamá Oeste", "La Chorrera", "Panamá Oeste"),
     ]:
         sede, _ = _get_or_create(
             db, Sede, {"nombre": nombre}, ciudad=ciudad, provincia=provincia
@@ -269,6 +276,178 @@ def seed_estructura(db: Session) -> dict:
                 )
             )
 
+    catalogo_extra = [
+        {
+            "facultad": ("FEC", "Facultad de Ciencias Económicas y Administrativas", "Panamá"),
+            "carreras": [
+                {
+                    "escuela": ("ADM", "Escuela de Administración"),
+                    "carrera": ("ADM", "Administración de Empresas", "Licenciado en Administración de Empresas"),
+                    "plan": ("Plan 2026", 2026, 216),
+                    "materias": [
+                        ("ADM-101", "Fundamentos de Administración", 3, 3, 0, 1),
+                        ("ADM-102", "Contabilidad Financiera", 3, 3, 0, 1),
+                        ("ADM-103", "Microeconomía Aplicada", 3, 3, 0, 1),
+                        ("ADM-204", "Gestión de Recursos Humanos", 3, 3, 0, 2),
+                        ("ADM-205", "Mercadotecnia", 3, 3, 0, 2),
+                        ("ADM-206", "Gestión de Operaciones", 3, 3, 0, 2),
+                    ],
+                    "prerrequisitos": [
+                        ("ADM-204", "ADM-101"),
+                        ("ADM-205", "ADM-101"),
+                        ("ADM-206", "ADM-102"),
+                    ],
+                },
+                {
+                    "escuela": ("CON", "Escuela de Contaduría"),
+                    "carrera": ("CON", "Contaduría Pública", "Licenciado en Contaduría Pública"),
+                    "plan": ("Plan 2026", 2026, 216),
+                    "materias": [
+                        ("CON-101", "Fundamentos de Contabilidad", 3, 3, 0, 1),
+                        ("CON-102", "Matemáticas Financieras", 3, 3, 0, 1),
+                        ("CON-103", "Derecho Comercial", 3, 3, 0, 1),
+                        ("CON-204", "Contabilidad Intermedia", 4, 3, 2, 2),
+                        ("CON-205", "Auditoría Financiera", 3, 3, 0, 2),
+                        ("CON-206", "Tributación Panameña", 3, 3, 0, 2),
+                    ],
+                    "prerrequisitos": [
+                        ("CON-204", "CON-101"),
+                        ("CON-205", "CON-204"),
+                    ],
+                },
+            ],
+        },
+        {
+            "facultad": ("FCS", "Facultad de Ciencias de la Salud", "Chiriquí"),
+            "carreras": [
+                {
+                    "escuela": ("ENF", "Escuela de Enfermería"),
+                    "carrera": ("ENF", "Enfermería", "Licenciado en Enfermería"),
+                    "plan": ("Plan 2026", 2026, 224),
+                    "materias": [
+                        ("ENF-101", "Cuidados Básicos de Enfermería", 4, 3, 2, 1),
+                        ("ENF-102", "Anatomía y Fisiología", 4, 3, 2, 1),
+                        ("ENF-103", "Farmacología Clínica", 3, 3, 0, 1),
+                        ("ENF-204", "Enfermería Médica", 4, 3, 2, 2),
+                        ("ENF-205", "Enfermería Quirúrgica", 4, 3, 2, 2),
+                        ("ENF-206", "Salud Comunitaria", 3, 3, 0, 2),
+                    ],
+                    "prerrequisitos": [
+                        ("ENF-204", "ENF-101"),
+                        ("ENF-205", "ENF-102"),
+                    ],
+                },
+            ],
+        },
+        {
+            "facultad": ("FED", "Facultad de Educación", "Veraguas"),
+            "carreras": [
+                {
+                    "escuela": ("EDU", "Escuela de Formación Docente"),
+                    "carrera": ("EDU", "Educación Primaria", "Licenciado en Educación Primaria"),
+                    "plan": ("Plan 2026", 2026, 208),
+                    "materias": [
+                        ("EDU-101", "Pedagogía General", 3, 3, 0, 1),
+                        ("EDU-102", "Psicología del Desarrollo", 3, 3, 0, 1),
+                        ("EDU-103", "Didáctica de la Clase", 3, 3, 0, 1),
+                        ("EDU-204", "Evaluación del Aprendizaje", 3, 3, 0, 2),
+                        ("EDU-205", "Educación Inclusiva", 3, 3, 0, 2),
+                        ("EDU-206", "Práctica Docente I", 4, 2, 4, 2),
+                    ],
+                    "prerrequisitos": [("EDU-204", "EDU-101")],
+                },
+            ],
+        },
+        {
+            "facultad": ("FDE", "Facultad de Derecho y Ciencias Sociales", "Colón"),
+            "carreras": [
+                {
+                    "escuela": ("DER", "Escuela de Derecho"),
+                    "carrera": ("DER", "Derecho", "Licenciado en Derecho"),
+                    "plan": ("Plan 2026", 2026, 224),
+                    "materias": [
+                        ("DER-101", "Introducción al Derecho", 3, 3, 0, 1),
+                        ("DER-102", "Derecho Constitucional", 3, 3, 0, 1),
+                        ("DER-103", "Derecho Civil I", 3, 3, 0, 1),
+                        ("DER-204", "Derecho Penal General", 3, 3, 0, 2),
+                        ("DER-205", "Derecho Procesal Civil", 3, 3, 0, 2),
+                        ("DER-206", "Ética y Deontología", 2, 2, 0, 2),
+                    ],
+                    "prerrequisitos": [("DER-204", "DER-101")],
+                },
+            ],
+        },
+    ]
+
+    for facultad_data in catalogo_extra:
+        codigo_facultad, nombre_facultad, sede_facultad = facultad_data["facultad"]
+        facultad_extra, _ = _get_or_create(
+            db,
+            Facultad,
+            {"codigo": codigo_facultad},
+            nombre=nombre_facultad,
+            id_sede=sedes[sede_facultad].id_sede,
+            descripcion=f"Facultad demostrativa de la sede {sede_facultad}.",
+        )
+        for item in facultad_data["carreras"]:
+            codigo_escuela, nombre_escuela = item["escuela"]
+            escuela_extra, _ = _get_or_create(
+                db,
+                Escuela,
+                {"codigo": codigo_escuela},
+                nombre=nombre_escuela,
+                id_facultad=facultad_extra.id_facultad,
+            )
+            codigo_carrera, nombre_carrera, titulo_carrera = item["carrera"]
+            carrera_extra, _ = _get_or_create(
+                db,
+                Carrera,
+                {"codigo": codigo_carrera},
+                nombre=nombre_carrera,
+                id_escuela=escuela_extra.id_escuela,
+                titulo=titulo_carrera,
+            )
+            nombre_plan, anio_plan, creditos_plan = item["plan"]
+            plan_extra, _ = _get_or_create(
+                db,
+                PlanEstudio,
+                {"nombre": nombre_plan, "id_carrera": carrera_extra.id_carrera},
+                anio=anio_plan,
+                creditos_totales=creditos_plan,
+                estado=EstadoActivo.ACTIVO,
+            )
+            for codigo, nombre, creditos, ht, hp, nivel in item["materias"]:
+                materia, _ = _get_or_create(
+                    db,
+                    Materia,
+                    {"codigo": codigo},
+                    nombre=nombre,
+                    creditos=creditos,
+                    horas_teoricas=ht,
+                    horas_practicas=hp,
+                    descripcion=f"Asignatura {nombre} del plan de {nombre_carrera} (catálogo demostrativo).",
+                )
+                materias[codigo] = materia
+                if not db.get(PlanMateria, (plan_extra.id_plan, materia.id_materia)):
+                    db.add(
+                        PlanMateria(
+                            id_plan=plan_extra.id_plan,
+                            id_materia=materia.id_materia,
+                            nivel=nivel,
+                            tipo="obligatoria",
+                        )
+                    )
+            for materia_codigo, requisito_codigo in item["prerrequisitos"]:
+                materia = materias[materia_codigo]
+                requisito = materias[requisito_codigo]
+                if not db.get(Prerrequisito, (materia.id_materia, requisito.id_materia)):
+                    db.add(
+                        Prerrequisito(
+                            id_materia=materia.id_materia,
+                            id_materia_requisito=requisito.id_materia,
+                        )
+                    )
+
     periodos = {}
     for nombre, anio, numero, inicio, fin, estado, abierto, max_creditos in [
         ("2025-II", 2025, 2, date(2025, 8, 1), date(2025, 12, 15), EstadoPeriodo.CERRADO, False, 24),
@@ -298,7 +477,15 @@ def seed_estructura(db: Session) -> dict:
         ("Aula 102", "Coclé", 40, "aula"),
         ("Laboratorio de Redes", "Coclé", 25, "laboratorio"),
         ("Aula Magna Panamá", "Panamá", 80, "aula"),
+        ("Aula Central Panamá", "Panamá", 45, "aula"),
         ("Aula 201 Veraguas", "Veraguas", 35, "aula"),
+        ("Aula Central Chiriquí", "Chiriquí", 40, "aula"),
+        ("Aula Central Colón", "Colón", 40, "aula"),
+        ("Aula Regional Bocas del Toro", "Bocas del Toro", 35, "aula"),
+        ("Aula Regional Darién", "Darién", 30, "aula"),
+        ("Aula Regional Herrera", "Herrera", 35, "aula"),
+        ("Aula Regional Los Santos", "Los Santos", 35, "aula"),
+        ("Aula Regional Panamá Oeste", "Panamá Oeste", 40, "aula"),
     ]:
         aula, _ = _get_or_create(
             db,
@@ -510,17 +697,63 @@ def seed_oferta(db: Session, base: dict, personas: dict) -> list[Grupo]:
         ("IS-416", "IS-416-A", personas["profesores"]["admin"].id_profesor, 20, [
             ("Jueves", time(10, 0), time(13, 0), "Laboratorio de Redes"),
         ]),
+        ("ADM-101", "ADM-101-A", personas["profesores"]["admin"].id_profesor, 30, [
+            ("Sábado", time(8, 0), time(11, 0), "Aula Magna Panamá"),
+        ]),
+        ("ADM-102", "ADM-102-A", personas["profesores"]["admin"].id_profesor, 30, [
+            ("Sábado", time(11, 0), time(14, 0), "Aula Magna Panamá"),
+        ]),
+        ("ADM-103", "ADM-103-A", personas["profesores"]["admin"].id_profesor, 30, [
+            ("Sábado", time(14, 0), time(17, 0), "Aula Magna Panamá"),
+        ]),
+        ("CON-101", "CON-101-A", personas["profesores"]["ana"].id_profesor, 30, [
+            ("Sábado", time(8, 0), time(11, 0), "Aula Central Panamá"),
+        ]),
+        ("CON-102", "CON-102-A", personas["profesores"]["ana"].id_profesor, 30, [
+            ("Sábado", time(11, 0), time(14, 0), "Aula Central Panamá"),
+        ]),
+        ("CON-103", "CON-103-A", personas["profesores"]["ana"].id_profesor, 30, [
+            ("Sábado", time(14, 0), time(17, 0), "Aula Central Panamá"),
+        ]),
+        ("ENF-101", "ENF-101-A", personas["profesores"]["luis"].id_profesor, 30, [
+            ("Sábado", time(8, 0), time(11, 0), "Aula Central Chiriquí"),
+        ]),
+        ("ENF-102", "ENF-102-A", personas["profesores"]["luis"].id_profesor, 30, [
+            ("Sábado", time(11, 0), time(14, 0), "Aula Central Chiriquí"),
+        ]),
+        ("ENF-103", "ENF-103-A", personas["profesores"]["luis"].id_profesor, 30, [
+            ("Sábado", time(14, 0), time(17, 0), "Aula Central Chiriquí"),
+        ]),
+        ("EDU-101", "EDU-101-A", personas["profesores"]["admin"].id_profesor, 30, [
+            ("Sábado", time(8, 0), time(11, 0), "Aula 201 Veraguas"),
+        ]),
+        ("EDU-102", "EDU-102-A", personas["profesores"]["admin"].id_profesor, 30, [
+            ("Sábado", time(11, 0), time(14, 0), "Aula 201 Veraguas"),
+        ]),
+        ("EDU-103", "EDU-103-A", personas["profesores"]["admin"].id_profesor, 30, [
+            ("Sábado", time(14, 0), time(17, 0), "Aula 201 Veraguas"),
+        ]),
+        ("DER-101", "DER-101-A", personas["profesores"]["ana"].id_profesor, 30, [
+            ("Sábado", time(8, 0), time(11, 0), "Aula Central Colón"),
+        ]),
+        ("DER-102", "DER-102-A", personas["profesores"]["ana"].id_profesor, 30, [
+            ("Sábado", time(11, 0), time(14, 0), "Aula Central Colón"),
+        ]),
+        ("DER-103", "DER-103-A", personas["profesores"]["ana"].id_profesor, 30, [
+            ("Sábado", time(14, 0), time(17, 0), "Aula Central Colón"),
+        ]),
     ]
 
     grupos: list[Grupo] = []
     for codigo_materia, codigo_grupo, id_profesor, cupo, horarios in oferta:
+        id_sede_grupo = aulas[horarios[0][3]].id_sede
         grupo, creado = _get_or_create(
             db,
             Grupo,
             {"id_periodo": periodo.id_periodo, "codigo": codigo_grupo},
             id_materia=materias[codigo_materia].id_materia,
             id_profesor=id_profesor,
-            id_sede=sede_cocle,
+            id_sede=id_sede_grupo,
             cupo=cupo,
             estado=EstadoGrupo.ABIERTO,
         )

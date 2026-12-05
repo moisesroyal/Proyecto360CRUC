@@ -22,7 +22,7 @@ from ...models import (
 )
 from ...schemas.infrastructure import QueryRequest, SimulateTransactionRequest
 from ...services.audit import registrar_auditoria, registrar_evento
-from ..deps import get_client_ip, get_current_user, require_admin
+from ..deps import get_client_ip, get_current_user, require_admin, require_superadmin
 from ..serializers import node_out, transaction_out
 
 router = APIRouter(prefix="/infrastructure", tags=["Infraestructura distribuida"])
@@ -52,7 +52,7 @@ def listar_nodos(_: Usuario = Depends(get_current_user), db: Session = Depends(g
 def alternar_nodo(
     id_nodo: int,
     request: Request,
-    usuario: Usuario = Depends(require_admin),
+    usuario: Usuario = Depends(require_superadmin),
     db: Session = Depends(get_db),
 ):
     nodo = db.get(Nodo, id_nodo)
@@ -123,7 +123,7 @@ def transacciones(
 def simular_transaccion(
     payload: SimulateTransactionRequest,
     request: Request,
-    usuario: Usuario = Depends(require_admin),
+    usuario: Usuario = Depends(require_superadmin),
     db: Session = Depends(get_db),
 ):
     total = int(db.scalar(select(func.count()).select_from(TransaccionDistribuida)) or 0) + 1

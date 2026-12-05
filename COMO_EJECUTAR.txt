@@ -16,3 +16,13 @@ PYTHONPATH=frontend up/bin/uvicorn secretaria_ui.main:app --host 0.0.0.0 --port 
 ABRIR EN EL NAVEGADOR
 ---------------------
 http://localhost:8080
+
+
+DOCKER CON REPLICAS DEL BACKEND
+-------------------------------
+cd /home/moises/Django/Proyecto360/Arquitectura
+docker compose up --build --scale backend=3
+
+El frontend llama a http://nginx:8000 y nginx reparte las peticiones entre las
+réplicas disponibles del backend. La API directa también queda en http://localhost:8000.
+Para generar 100 estudiantes ficticios: Administración > Prueba de carga.

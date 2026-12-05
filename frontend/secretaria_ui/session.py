@@ -14,6 +14,82 @@ from .api_client import ApiClient
 ADMIN_ROLES = {"admin", "admin_facultad", "coordinador", "secretaria"}
 SUPERADMIN_ROLES = {"admin"}
 
+# Espejo de la matriz de permisos del seed. Se usa únicamente para mostrar u
+# ocultar acciones en la interfaz; el backend sigue siendo la fuente de verdad.
+ROLE_CAPABILITIES: dict[str, dict[str, set[str]]] = {
+    "admin": {
+        modulo: {"C", "L", "A", "B"}
+        for modulo in (
+            "usuarios",
+            "estructura",
+            "planes",
+            "periodos",
+            "carga",
+            "matricula",
+            "calificaciones",
+            "pagos",
+            "auditoria",
+            "infraestructura",
+        )
+    },
+    "admin_facultad": {
+        "estructura": {"C", "L", "A", "B"},
+        "planes": {"C", "L", "A", "B"},
+        "periodos": {"C", "L", "A", "B"},
+        "carga": {"L"},
+        "matricula": {"L"},
+        "calificaciones": {"L"},
+        "pagos": {"L"},
+        "auditoria": {"L"},
+        "infraestructura": {"L"},
+    },
+    "coordinador": {
+        "estructura": {"L"},
+        "planes": {"L", "A"},
+        "periodos": {"C", "L", "A", "B"},
+        "carga": {"C", "L", "A", "B"},
+        "matricula": {"L", "A"},
+        "calificaciones": {"L"},
+        "infraestructura": {"L"},
+    },
+    "secretaria": {
+        "usuarios": {"L"},
+        "estructura": {"L"},
+        "planes": {"L"},
+        "periodos": {"L"},
+        "carga": {"L"},
+        "matricula": {"C", "L", "A", "B"},
+        "calificaciones": {"L", "A"},
+        "pagos": {"C", "L", "A", "B"},
+        "infraestructura": {"L"},
+    },
+    "profesor": {
+        "estructura": {"L"},
+        "planes": {"L"},
+        "periodos": {"L"},
+        "carga": {"L"},
+        "matricula": {"L"},
+        "calificaciones": {"C", "L", "A", "B"},
+        "infraestructura": {"L"},
+    },
+    "estudiante": {
+        "estructura": {"L"},
+        "planes": {"L"},
+        "periodos": {"L"},
+        "matricula": {"C", "L"},
+        "calificaciones": {"L"},
+        "pagos": {"L"},
+        "infraestructura": {"L"},
+    },
+}
+
+
+def can(user: dict | None, modulo: str, accion: str) -> bool:
+    """Indica si el rol puede ejecutar una acción según la matriz de permisos."""
+    user = user or get_user() or {}
+    permisos = ROLE_CAPABILITIES.get(user.get("rol", ""), {})
+    return accion.upper() in permisos.get(modulo, set())
+
 
 async def ensure_tab_storage() -> bool:
     """Espera la conexión del cliente y confirma que el almacenamiento por pestaña

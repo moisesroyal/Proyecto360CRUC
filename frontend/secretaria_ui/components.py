@@ -49,7 +49,7 @@ def fmt_date(value: Any, with_time: bool = False) -> str:
 
 def fmt_money(value: Any) -> str:
     try:
-        return f"${float(value):,.2f}"
+        return f"B/. {float(value):,.2f}"
     except (TypeError, ValueError):
         return "—"
 
@@ -181,7 +181,7 @@ def table(
     if not rows:
         empty(empty_text)
         return
-    head = "".join(f"<th>{esc(h)}</th>" for h in headers)
+    head = "".join(f'<th scope="col">{esc(h)}</th>' for h in headers)
     body = "".join(
         "<tr>" + "".join(f"<td>{_cell(cell)}</td>" for cell in row) + "</tr>"
         for row in rows
@@ -204,7 +204,9 @@ def timeline(items: Iterable[tuple[str, str]]) -> None:
 def progress(value: float) -> None:
     pct = max(0.0, min(100.0, float(value)))
     ui.html(
-        f'<div class="progress"><span style="width:{pct:.1f}%"></span></div>'
+        f'<div class="progress" role="progressbar" aria-valuemin="0" '
+        f'aria-valuemax="100" aria-valuenow="{pct:.0f}">'
+        f'<span style="width:{pct:.1f}%"></span></div>'
     )
 
 

@@ -6,3 +6,4 @@ psycopg[binary]==3.3.6
 pydantic==2.14.1
 python-dotenv==1.2.4
 itsdangerous==2.2.0
+reportlab==4.4.4
