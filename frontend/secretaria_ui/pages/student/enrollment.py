@@ -29,18 +29,25 @@ async def render_student_enrollment(user: dict) -> None:
     )
     periodo = data.get("periodo") or {}
     matricula = data.get("matricula")
-    carreras = [c for c in catalog.get("carreras", []) if c.get("activo")]
-    carrera_default = next(
-        (c for c in carreras if c["codigo"] == "IS"),
-        carreras[0] if carreras else None,
-    )
+    estudiante = data.get("estudiante") or {}
+    carrera_estudiante = estudiante.get("id_carrera")
+    plan_estudiante = estudiante.get("id_plan")
+    perfil_incompleto = not carrera_estudiante or not plan_estudiante
+    carreras = [
+        c
+        for c in catalog.get("carreras", [])
+        if c.get("activo") and c.get("id_carrera") == carrera_estudiante
+    ]
+    carrera_default = carreras[0] if carreras else None
     carrera_id = {"value": carrera_default["id_carrera"] if carrera_default else None}
     seleccion: dict[int, dict] = {}
     contenedores: dict[int, ui.element] = {}
     ofertas: list[dict] = []
     matricula_abierta = bool(periodo.get("matricula_abierta"))
-    puede_agregar = matricula_abierta and not (
-        matricula and matricula["estado"] == "confirmada"
+    puede_agregar = (
+        matricula_abierta
+        and not perfil_incompleto
+        and not (matricula and matricula["estado"] == "confirmada")
     )
 
     page_intro(
@@ -48,6 +55,13 @@ async def render_student_enrollment(user: dict) -> None:
         "confirma la matrícula. El sistema valida cupos, prerrequisitos, choques de "
         "horario y límite de créditos. Tu expediente conserva la carrera registrada."
     )
+
+    if perfil_incompleto:
+        alert(
+            "Tu perfil no tiene carrera y plan de estudios asignados. Contacta a la "
+            "Secretaría Académica para completar tu expediente.",
+            "danger",
+        )
 
     total_credits = matricula["total_creditos"] if matricula else 0
     max_credits = periodo.get("max_creditos", 24)
@@ -352,13 +366,17 @@ async def render_student_enrollment(user: dict) -> None:
                     ).classes("primary-btn").props("no-caps unelevated")
             dialog.open()
 
-        ofertas.extend(
-            await client.get(
-                "/academic/ofertas",
-                params={"carrera_id": int(carrera_id["value"])}
-                if carrera_id["value"]
-                else None,
-            )
-        )
+        if not perfil_incompleto:
+            try:
+                ofertas.extend(
+                    await client.get(
+                        "/academic/ofertas",
+                        params={"carrera_id": int(carrera_id["value"])}
+                        if carrera_id["value"]
+                        else None,
+                    )
+                )
+            except ApiError as exc:
+                ui.notify(exc.detail, type="negative")
         render_ofertas()
         actualizar_resumen()

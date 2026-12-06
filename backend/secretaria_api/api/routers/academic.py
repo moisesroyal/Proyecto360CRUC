@@ -46,7 +46,9 @@ from ...services.enrollment_service import (
     EnrollmentError,
     cupos_disponibles,
     materias_aprobadas,
+    materias_del_plan,
     periodo_matricula_abierta,
+    plan_estudios_estudiante,
     prerrequisitos_pendientes,
 )
 from ..deps import get_current_user, require_permission
@@ -570,26 +572,40 @@ def ofertas_disponibles(
     if not estudiante:
         raise HTTPException(status_code=403, detail="Solo los estudiantes pueden ver la oferta.")
 
+    try:
+        plan = plan_estudios_estudiante(db, estudiante)
+    except EnrollmentError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+
+    if carrera_id is not None and carrera_id != plan.id_carrera:
+        raise HTTPException(
+            status_code=403,
+            detail="Solo puede consultar la oferta de su carrera.",
+        )
+    carrera = db.get(Carrera, plan.id_carrera)
+    if not carrera or not carrera.activo:
+        raise HTTPException(status_code=404, detail="Carrera no disponible.")
+
     if periodo_id is None:
         periodo = periodo_matricula_abierta(db)
         if not periodo:
             raise HTTPException(status_code=404, detail="No hay un período con matrícula abierta.")
         periodo_id = periodo.id_periodo
+    else:
+        periodo = db.get(PeriodoAcademico, periodo_id)
+        if not periodo:
+            raise HTTPException(status_code=404, detail="Período no encontrado.")
+        if not periodo.matricula_abierta or periodo.estado != EstadoPeriodo.ABIERTO:
+            raise HTTPException(
+                status_code=400,
+                detail="La matrícula de este período no está abierta.",
+            )
 
     consulta = _grupo_query().where(
-        Grupo.id_periodo == periodo_id, Grupo.estado == EstadoGrupo.ABIERTO
+        Grupo.id_periodo == periodo_id,
+        Grupo.estado == EstadoGrupo.ABIERTO,
+        Grupo.id_materia.in_(materias_del_plan(db, plan)),
     )
-    if carrera_id is not None:
-        carrera = db.get(Carrera, carrera_id)
-        if not carrera or not carrera.activo:
-            raise HTTPException(status_code=404, detail="Carrera no disponible.")
-        consulta = consulta.where(
-            Grupo.id_materia.in_(
-                select(PlanMateria.id_materia)
-                .join(PlanEstudio, PlanEstudio.id_plan == PlanMateria.id_plan)
-                .where(PlanEstudio.id_carrera == carrera_id)
-            )
-        )
     grupos = db.scalars(consulta.order_by(Grupo.codigo)).all()
 
     matriculados = set(

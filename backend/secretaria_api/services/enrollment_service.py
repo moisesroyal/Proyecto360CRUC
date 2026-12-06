@@ -5,6 +5,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session, selectinload
 
 from ..models import (
+    Carrera,
     DetalleMatricula,
     Estudiante,
     EstadoActivo,
@@ -17,6 +18,8 @@ from ..models import (
     Matricula,
     Materia,
     PeriodoAcademico,
+    PlanEstudio,
+    PlanMateria,
     Prerrequisito,
     Profesor,
     Usuario,
@@ -43,6 +46,29 @@ def periodo_matricula_abierta(db: Session) -> PeriodoAcademico | None:
         )
         .order_by(PeriodoAcademico.anio.desc(), PeriodoAcademico.numero.desc())
         .limit(1)
+    )
+
+
+def plan_estudios_estudiante(db: Session, estudiante: Estudiante) -> PlanEstudio:
+    if not estudiante.id_carrera or not db.get(Carrera, estudiante.id_carrera):
+        raise EnrollmentError("El estudiante no tiene una carrera válida asignada.")
+    if not estudiante.id_plan:
+        raise EnrollmentError("El estudiante no tiene un plan de estudios asignado.")
+    plan = db.get(PlanEstudio, estudiante.id_plan)
+    if not plan:
+        raise EnrollmentError("El plan de estudios del estudiante no existe.")
+    if plan.id_carrera != estudiante.id_carrera:
+        raise EnrollmentError(
+            "El plan de estudios del estudiante no corresponde a su carrera."
+        )
+    return plan
+
+
+def materias_del_plan(db: Session, plan: PlanEstudio) -> set[int]:
+    return set(
+        db.scalars(
+            select(PlanMateria.id_materia).where(PlanMateria.id_plan == plan.id_plan)
+        ).all()
     )
 
 
@@ -171,6 +197,9 @@ def matricular(
     if not ids_unicos:
         raise EnrollmentError("Debe seleccionar al menos un grupo.")
 
+    plan = plan_estudios_estudiante(db, estudiante)
+    materias_plan = materias_del_plan(db, plan)
+
     # Bloquea las filas de los grupos en orden determinista (id_grupo) para
     # serializar la verificación de cupos y evitar sobreventa (overselling)
     # y deadlocks entre matrículas concurrentes.
@@ -194,6 +223,11 @@ def matricular(
     for grupo in grupos:
         if grupo.id_periodo != id_periodo:
             raise EnrollmentError("Todos los grupos deben pertenecer al mismo período.")
+        if grupo.id_materia not in materias_plan:
+            raise EnrollmentError(
+                f"La materia {grupo.materia.codigo} no pertenece al plan de estudios "
+                "del estudiante."
+            )
         if grupo.estado != EstadoGrupo.ABIERTO:
             raise EnrollmentError(f"El grupo {grupo.codigo} no está abierto.")
         if cupos_disponibles(db, grupo) <= 0:
