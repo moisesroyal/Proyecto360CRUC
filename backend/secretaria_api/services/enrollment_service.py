@@ -34,6 +34,18 @@ def obtener_estudiante(db: Session, usuario: Usuario) -> Estudiante:
     return estudiante
 
 
+def periodo_matricula_abierta(db: Session) -> PeriodoAcademico | None:
+    return db.scalar(
+        select(PeriodoAcademico)
+        .where(
+            PeriodoAcademico.matricula_abierta.is_(True),
+            PeriodoAcademico.estado == EstadoPeriodo.ABIERTO,
+        )
+        .order_by(PeriodoAcademico.anio.desc(), PeriodoAcademico.numero.desc())
+        .limit(1)
+    )
+
+
 def cupos_ocupados(db: Session, id_grupo: int) -> int:
     return int(
         db.scalar(

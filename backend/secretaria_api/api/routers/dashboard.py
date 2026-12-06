@@ -27,6 +27,7 @@ from ...models import (
 from ..deps import estudiante_actual, get_current_user, require_admin
 from ..serializers import group_out, node_out, student_out
 from ...models import Usuario
+from ...services.enrollment_service import periodo_matricula_abierta
 
 router = APIRouter(prefix="/dashboard", tags=["Dashboard"])
 
@@ -129,23 +130,39 @@ def student_dashboard(
             selectinload(Estudiante.plan),
         )
     )
-    matricula = db.scalar(
-        select(Matricula)
-        .join(PeriodoAcademico, PeriodoAcademico.id_periodo == Matricula.id_periodo)
-        .where(Matricula.id_estudiante == estudiante.id_estudiante, Matricula.estado != EstadoMatricula.ANULADA)
-        .order_by(
-            PeriodoAcademico.anio.desc(),
-            PeriodoAcademico.numero.desc(),
-            Matricula.id_matricula.desc(),
-        )
-        .options(
-            selectinload(Matricula.periodo),
-            selectinload(Matricula.detalles).selectinload(DetalleMatricula.grupo).selectinload(Grupo.materia),
-            selectinload(Matricula.detalles).selectinload(DetalleMatricula.grupo).selectinload(Grupo.horarios).selectinload(Horario.aula),
-            selectinload(Matricula.detalles).selectinload(DetalleMatricula.calificaciones),
-            selectinload(Matricula.pagos),
-        )
+    periodo_vigente = periodo_matricula_abierta(db)
+    consulta_matricula = select(Matricula).options(
+        selectinload(Matricula.periodo),
+        selectinload(Matricula.detalles).selectinload(DetalleMatricula.grupo).selectinload(Grupo.materia),
+        selectinload(Matricula.detalles).selectinload(DetalleMatricula.grupo).selectinload(Grupo.horarios).selectinload(Horario.aula),
+        selectinload(Matricula.detalles).selectinload(DetalleMatricula.calificaciones),
+        selectinload(Matricula.pagos),
     )
+    if periodo_vigente:
+        matricula = db.scalar(
+            consulta_matricula.where(
+                Matricula.id_estudiante == estudiante.id_estudiante,
+                Matricula.id_periodo == periodo_vigente.id_periodo,
+                Matricula.estado != EstadoMatricula.ANULADA,
+            )
+        )
+    else:
+        matricula = db.scalar(
+            consulta_matricula.join(
+                PeriodoAcademico, PeriodoAcademico.id_periodo == Matricula.id_periodo
+            )
+            .where(
+                Matricula.id_estudiante == estudiante.id_estudiante,
+                Matricula.estado != EstadoMatricula.ANULADA,
+            )
+            .order_by(
+                PeriodoAcademico.anio.desc(),
+                PeriodoAcademico.numero.desc(),
+                Matricula.id_matricula.desc(),
+            )
+        )
+    if not periodo_vigente and matricula:
+        periodo_vigente = matricula.periodo
 
     detalles = matricula.detalles if matricula else []
     horarios = []
@@ -185,12 +202,12 @@ def student_dashboard(
     return {
         "estudiante": student_out(estudiante),
         "periodo": {
-            "id_periodo": matricula.periodo.id_periodo,
-            "nombre": matricula.periodo.nombre,
-            "matricula_abierta": matricula.periodo.matricula_abierta,
-            "max_creditos": matricula.periodo.max_creditos,
+            "id_periodo": periodo_vigente.id_periodo,
+            "nombre": periodo_vigente.nombre,
+            "matricula_abierta": periodo_vigente.matricula_abierta,
+            "max_creditos": periodo_vigente.max_creditos,
         }
-        if matricula
+        if periodo_vigente
         else None,
         "matricula": {
             "id_matricula": matricula.id_matricula,

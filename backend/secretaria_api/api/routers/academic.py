@@ -46,6 +46,7 @@ from ...services.enrollment_service import (
     EnrollmentError,
     cupos_disponibles,
     materias_aprobadas,
+    periodo_matricula_abierta,
     prerrequisitos_pendientes,
 )
 from ..deps import get_current_user, require_permission
@@ -570,12 +571,7 @@ def ofertas_disponibles(
         raise HTTPException(status_code=403, detail="Solo los estudiantes pueden ver la oferta.")
 
     if periodo_id is None:
-        periodo = db.scalar(
-            select(PeriodoAcademico)
-            .where(PeriodoAcademico.matricula_abierta.is_(True))
-            .order_by(PeriodoAcademico.anio.desc(), PeriodoAcademico.numero.desc())
-            .limit(1)
-        )
+        periodo = periodo_matricula_abierta(db)
         if not periodo:
             raise HTTPException(status_code=404, detail="No hay un período con matrícula abierta.")
         periodo_id = periodo.id_periodo
