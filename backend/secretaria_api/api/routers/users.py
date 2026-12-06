@@ -23,7 +23,7 @@ from ...services.audit import registrar_auditoria
 from ..deps import (
     get_client_ip,
     get_current_user,
-    require_admin,
+    require_permission,
     require_roles,
     require_superadmin,
 )
@@ -32,14 +32,14 @@ from ..serializers import professor_out, student_out, user_out
 router = APIRouter(prefix="/users", tags=["Usuarios y roles"])
 
 STAFF_ROLE_NAMES = {"admin", "admin_facultad", "coordinador", "secretaria"}
-DIRECTORY_ROLES = ("admin", "admin_facultad", "coordinador")
+DIRECTORY_ROLES = ("admin", "admin_facultad", "coordinador", "secretaria")
 
 
 @router.get("")
 def listar_usuarios(
     rol: str | None = Query(default=None),
     activo: bool | None = Query(default=None),
-    _: Usuario = Depends(require_admin),
+    _: Usuario = Depends(require_permission("usuarios", "L")),
     db: Session = Depends(get_db),
 ):
     consulta = select(Usuario).options(
@@ -74,7 +74,7 @@ def listar_roles(_: Usuario = Depends(get_current_user), db: Session = Depends(g
 
 @router.get("/permissions-matrix")
 def matriz_permisos(
-    _: Usuario = Depends(require_admin), db: Session = Depends(get_db)
+    _: Usuario = Depends(require_permission("usuarios", "L")), db: Session = Depends(get_db)
 ):
     roles = db.scalars(select(Rol).order_by(Rol.id_rol)).all()
     permisos = db.scalars(select(Permiso).order_by(Permiso.modulo, Permiso.accion)).all()
@@ -128,7 +128,7 @@ def listar_profesores(
 @router.get("/{id_usuario}")
 def obtener_usuario(
     id_usuario: int,
-    _: Usuario = Depends(require_admin),
+    _: Usuario = Depends(require_permission("usuarios", "L")),
     db: Session = Depends(get_db),
 ):
     usuario = db.scalar(

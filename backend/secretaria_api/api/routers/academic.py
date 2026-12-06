@@ -48,7 +48,7 @@ from ...services.enrollment_service import (
     materias_aprobadas,
     prerrequisitos_pendientes,
 )
-from ..deps import get_current_user, require_admin
+from ..deps import get_current_user, require_permission
 from ..serializers import group_out
 
 router = APIRouter(prefix="/academic", tags=["Estructura académica"])
@@ -156,7 +156,7 @@ def listar_sedes(_: Usuario = Depends(get_current_user), db: Session = Depends(g
 @router.post("/sedes", status_code=status.HTTP_201_CREATED)
 def crear_sede(
     payload: SedeCreate,
-    usuario: Usuario = Depends(require_admin),
+    usuario: Usuario = Depends(require_permission("estructura", "C")),
     db: Session = Depends(get_db),
 ):
     sede = Sede(**payload.model_dump())
@@ -185,7 +185,7 @@ def listar_facultades(_: Usuario = Depends(get_current_user), db: Session = Depe
 @router.post("/facultades", status_code=status.HTTP_201_CREATED)
 def crear_facultad(
     payload: FacultadCreate,
-    usuario: Usuario = Depends(require_admin),
+    usuario: Usuario = Depends(require_permission("estructura", "C")),
     db: Session = Depends(get_db),
 ):
     facultad = Facultad(**payload.model_dump())
@@ -213,7 +213,7 @@ def listar_escuelas(_: Usuario = Depends(get_current_user), db: Session = Depend
 @router.post("/escuelas", status_code=status.HTTP_201_CREATED)
 def crear_escuela(
     payload: EscuelaCreate,
-    usuario: Usuario = Depends(require_admin),
+    usuario: Usuario = Depends(require_permission("estructura", "C")),
     db: Session = Depends(get_db),
 ):
     if not db.get(Facultad, payload.id_facultad):
@@ -245,7 +245,7 @@ def listar_carreras(_: Usuario = Depends(get_current_user), db: Session = Depend
 @router.post("/carreras", status_code=status.HTTP_201_CREATED)
 def crear_carrera(
     payload: CarreraCreate,
-    usuario: Usuario = Depends(require_admin),
+    usuario: Usuario = Depends(require_permission("estructura", "C")),
     db: Session = Depends(get_db),
 ):
     if not db.get(Escuela, payload.id_escuela):
@@ -277,7 +277,7 @@ def listar_planes(_: Usuario = Depends(get_current_user), db: Session = Depends(
 @router.post("/planes", status_code=status.HTTP_201_CREATED)
 def crear_plan(
     payload: PlanCreate,
-    usuario: Usuario = Depends(require_admin),
+    usuario: Usuario = Depends(require_permission("planes", "C")),
     db: Session = Depends(get_db),
 ):
     if not db.get(Carrera, payload.id_carrera):
@@ -320,7 +320,7 @@ def listar_materias(_: Usuario = Depends(get_current_user), db: Session = Depend
 @router.post("/materias", status_code=status.HTTP_201_CREATED)
 def crear_materia(
     payload: MateriaCreate,
-    usuario: Usuario = Depends(require_admin),
+    usuario: Usuario = Depends(require_permission("estructura", "C")),
     db: Session = Depends(get_db),
 ):
     if db.scalar(select(Materia).where(Materia.codigo == payload.codigo)):
@@ -335,7 +335,7 @@ def crear_materia(
 @router.post("/planes/materias", status_code=status.HTTP_201_CREATED)
 def agregar_materia_plan(
     payload: PlanMateriaCreate,
-    usuario: Usuario = Depends(require_admin),
+    usuario: Usuario = Depends(require_permission("planes", "A")),
     db: Session = Depends(get_db),
 ):
     if not db.get(PlanEstudio, payload.id_plan) or not db.get(Materia, payload.id_materia):
@@ -355,7 +355,7 @@ def agregar_materia_plan(
 @router.post("/prerrequisitos", status_code=status.HTTP_201_CREATED)
 def crear_prerrequisito(
     payload: PrerrequisitoCreate,
-    usuario: Usuario = Depends(require_admin),
+    usuario: Usuario = Depends(require_permission("planes", "A")),
     db: Session = Depends(get_db),
 ):
     if payload.id_materia == payload.id_materia_requisito:
@@ -400,7 +400,7 @@ def listar_periodos(_: Usuario = Depends(get_current_user), db: Session = Depend
 @router.post("/periodos", status_code=status.HTTP_201_CREATED)
 def crear_periodo(
     payload: PeriodoCreate,
-    usuario: Usuario = Depends(require_admin),
+    usuario: Usuario = Depends(require_permission("periodos", "C")),
     db: Session = Depends(get_db),
 ):
     if payload.fecha_fin < payload.fecha_inicio:
@@ -416,7 +416,7 @@ def crear_periodo(
 def toggle_matricula(
     id_periodo: int,
     payload: PeriodoMatriculaUpdate | None = None,
-    usuario: Usuario = Depends(require_admin),
+    usuario: Usuario = Depends(require_permission("periodos", "A")),
     db: Session = Depends(get_db),
 ):
     periodo = db.get(PeriodoAcademico, id_periodo)
@@ -467,7 +467,7 @@ def listar_aulas(_: Usuario = Depends(get_current_user), db: Session = Depends(g
 @router.post("/aulas", status_code=status.HTTP_201_CREATED)
 def crear_aula(
     payload: AulaCreate,
-    usuario: Usuario = Depends(require_admin),
+    usuario: Usuario = Depends(require_permission("estructura", "C")),
     db: Session = Depends(get_db),
 ):
     if not db.get(Sede, payload.id_sede):
@@ -512,7 +512,7 @@ def listar_grupos(
 @router.post("/grupos", status_code=status.HTTP_201_CREATED)
 def crear_grupo(
     payload: GrupoCreate,
-    usuario: Usuario = Depends(require_admin),
+    usuario: Usuario = Depends(require_permission("carga", "C")),
     db: Session = Depends(get_db),
 ):
     if not db.get(Materia, payload.id_materia):

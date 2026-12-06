@@ -5,11 +5,12 @@ from collections.abc import Callable
 
 from fastapi import Depends, HTTPException, Request, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from ..core.database import get_db
 from ..core.security import decode_access_token
-from ..models import Usuario
+from ..models import Permiso, RolPermiso, Usuario
 
 bearer_scheme = HTTPBearer(auto_error=False)
 
@@ -76,6 +77,60 @@ def require_roles(*roles: str) -> Callable[..., Usuario]:
 
     def dependency(usuario: Usuario = Depends(get_current_user)) -> Usuario:
         if usuario.rol.nombre.lower() not in allowed:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="No tiene permisos para realizar esta operación.",
+            )
+        return usuario
+
+    return dependency
+
+
+def tiene_permiso(db: Session, usuario: Usuario, modulo: str, accion: str) -> bool:
+    return bool(
+        db.scalar(
+            select(Permiso.id_permiso)
+            .join(RolPermiso, RolPermiso.id_permiso == Permiso.id_permiso)
+            .where(
+                RolPermiso.id_rol == usuario.id_rol,
+                Permiso.modulo == modulo,
+                Permiso.accion == accion.upper(),
+            )
+            .limit(1)
+        )
+    )
+
+
+def require_permission(
+    modulo: str,
+    accion: str,
+    roles: set[str] | None = None,
+) -> Callable[..., Usuario]:
+    def dependency(
+        usuario: Usuario = Depends(get_current_user),
+        db: Session = Depends(get_db),
+    ) -> Usuario:
+        if roles is not None and usuario.rol.nombre not in roles:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="No tiene permisos para realizar esta operación.",
+            )
+        if not tiene_permiso(db, usuario, modulo, accion):
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="No tiene permisos para realizar esta operación.",
+            )
+        return usuario
+
+    return dependency
+
+
+def require_any_permission(modulo: str, *acciones: str) -> Callable[..., Usuario]:
+    def dependency(
+        usuario: Usuario = Depends(get_current_user),
+        db: Session = Depends(get_db),
+    ) -> Usuario:
+        if not any(tiene_permiso(db, usuario, modulo, accion) for accion in acciones):
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
                 detail="No tiene permisos para realizar esta operación.",

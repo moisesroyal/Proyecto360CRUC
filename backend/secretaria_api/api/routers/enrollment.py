@@ -22,10 +22,12 @@ from ...schemas.enrollment import EnrollRequest
 from ...services.audit import registrar_auditoria, registrar_evento
 from ...services.enrollment_service import EnrollmentError, matricular
 from ..deps import (
+    ADMIN_ROLES,
     estudiante_actual,
     get_client_ip,
     get_current_user,
-    require_admin,
+    require_permission,
+    tiene_permiso,
 )
 from ..serializers import group_out
 
@@ -147,7 +149,7 @@ def mi_matricula(
 def listar_matriculas(
     periodo_id: int | None = Query(default=None),
     estado: str | None = Query(default=None),
-    _: Usuario = Depends(require_admin),
+    _: Usuario = Depends(require_permission("matricula", "L", roles=ADMIN_ROLES)),
     db: Session = Depends(get_db),
 ):
     consulta = _matricula_query()
@@ -183,7 +185,7 @@ def detalle_matricula(
 def confirmar_matricula(
     id_matricula: int,
     request: Request,
-    usuario: Usuario = Depends(require_admin),
+    usuario: Usuario = Depends(require_permission("matricula", "A")),
     db: Session = Depends(get_db),
 ):
     matricula = db.scalar(_matricula_query().where(Matricula.id_matricula == id_matricula))
@@ -217,10 +219,13 @@ def anular_matricula(
     usuario: Usuario = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
+    es_staff = usuario.rol.nombre in ADMIN_ROLES
+    if es_staff and not tiene_permiso(db, usuario, "matricula", "B"):
+        raise HTTPException(status_code=403, detail="No puede anular esta matrícula.")
     matricula = db.scalar(_matricula_query().where(Matricula.id_matricula == id_matricula))
     if not matricula:
         raise HTTPException(status_code=404, detail="Matrícula no encontrada.")
-    if usuario.rol.nombre not in {"admin", "admin_facultad", "coordinador", "secretaria"}:
+    if not es_staff:
         estudiante = estudiante_actual(db, usuario)
         if matricula.id_estudiante != estudiante.id_estudiante:
             raise HTTPException(status_code=403, detail="No puede anular esta matrícula.")
@@ -253,6 +258,9 @@ def retirar_asignatura(
     usuario: Usuario = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
+    es_staff = usuario.rol.nombre in ADMIN_ROLES
+    if es_staff and not tiene_permiso(db, usuario, "matricula", "B"):
+        raise HTTPException(status_code=403, detail="No puede retirar esta asignatura.")
     detalle = db.scalar(
         select(DetalleMatricula)
         .where(DetalleMatricula.id_detalle == id_detalle)
@@ -266,7 +274,6 @@ def retirar_asignatura(
     if detalle.estado != EstadoDetalle.INSCRITO:
         raise HTTPException(status_code=400, detail="La asignatura ya no está inscrita.")
 
-    es_staff = usuario.rol.nombre in {"admin", "admin_facultad", "coordinador", "secretaria"}
     if not es_staff:
         estudiante = estudiante_actual(db, usuario)
         if detalle.matricula.id_estudiante != estudiante.id_estudiante:

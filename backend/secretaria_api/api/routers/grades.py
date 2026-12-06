@@ -17,7 +17,12 @@ from ...models import (
 )
 from ...schemas.enrollment import CalificacionCreate
 from ...services.audit import registrar_auditoria, registrar_evento
-from ..deps import get_client_ip, get_current_user, require_roles, require_staff
+from ..deps import (
+    get_client_ip,
+    require_any_permission,
+    require_permission,
+    require_staff,
+)
 from ..serializers import group_out
 
 router = APIRouter(prefix="/grades", tags=["Calificaciones"])
@@ -45,38 +50,49 @@ def _recalcular_detalle(db: Session, detalle: DetalleMatricula) -> None:
 
     matricula = detalle.matricula
     estudiante = matricula.estudiante
+    otros = db.scalars(
+        select(DetalleMatricula)
+        .join(Matricula, Matricula.id_matricula == DetalleMatricula.id_matricula)
+        .where(
+            Matricula.id_estudiante == estudiante.id_estudiante,
+            DetalleMatricula.id_detalle != detalle.id_detalle,
+            DetalleMatricula.nota_final.is_not(None),
+        )
+        .options(selectinload(DetalleMatricula.grupo).selectinload(Grupo.materia))
+    ).all()
     notas = [
         (float(d.nota_final), d.grupo.materia.creditos)
-        for d in db.scalars(
-            select(DetalleMatricula)
-            .join(Matricula, Matricula.id_matricula == DetalleMatricula.id_matricula)
-            .where(
-                Matricula.id_estudiante == estudiante.id_estudiante,
-                DetalleMatricula.nota_final.is_not(None),
-            )
-            .options(selectinload(DetalleMatricula.grupo).selectinload(Grupo.materia))
-        ).all()
+        for d in otros
+        if d.nota_final is not None
     ]
-    if detalle not in db.scalars(
-        select(DetalleMatricula).where(DetalleMatricula.id_detalle == detalle.id_detalle)
-    ).all():
-        notas.append(
-            (float(detalle.nota_final or 0), detalle.grupo.materia.creditos)
-        )
+    if detalle.nota_final is not None:
+        notas.append((float(detalle.nota_final), detalle.grupo.materia.creditos))
     if notas:
         peso = sum(creditos for _, creditos in notas) or 1
         promedio = sum(nota * creditos for nota, creditos in notas) / peso
         estudiante.indice_academico = round((promedio / 100) * 3, 2)
 
 
+def _profesor_id(db: Session, usuario: Usuario) -> int | None:
+    if usuario.rol.nombre != "profesor":
+        return None
+    profesor = db.scalar(select(Profesor).where(Profesor.id_usuario == usuario.id_usuario))
+    return profesor.id_profesor if profesor else -1
+
+
 @router.get("/detalles")
 def listar_detalles(
     periodo_id: int | None = Query(default=None),
     grupo_id: int | None = Query(default=None),
-    _: Usuario = Depends(require_staff),
+    usuario: Usuario = Depends(require_staff),
     db: Session = Depends(get_db),
 ):
     consulta = _detalle_query().join(Matricula, Matricula.id_matricula == DetalleMatricula.id_matricula)
+    profesor_id = _profesor_id(db, usuario)
+    if profesor_id is not None:
+        consulta = consulta.join(
+            Grupo, Grupo.id_grupo == DetalleMatricula.id_grupo
+        ).where(Grupo.id_profesor == profesor_id)
     if periodo_id:
         consulta = consulta.where(Matricula.id_periodo == periodo_id)
     if grupo_id:
@@ -109,13 +125,23 @@ def listar_detalles(
 @router.get("")
 def listar_calificaciones(
     id_detalle: int | None = Query(default=None),
-    _: Usuario = Depends(require_staff),
+    usuario: Usuario = Depends(require_staff),
     db: Session = Depends(get_db),
 ):
     consulta = select(Calificacion).options(
         selectinload(Calificacion.detalle).selectinload(DetalleMatricula.grupo).selectinload(Grupo.materia),
         selectinload(Calificacion.detalle).selectinload(DetalleMatricula.matricula).selectinload(Matricula.estudiante).selectinload(Estudiante.usuario),
     )
+    profesor_id = _profesor_id(db, usuario)
+    if profesor_id is not None:
+        consulta = (
+            consulta.join(
+                DetalleMatricula,
+                DetalleMatricula.id_detalle == Calificacion.id_detalle,
+            )
+            .join(Grupo, Grupo.id_grupo == DetalleMatricula.id_grupo)
+            .where(Grupo.id_profesor == profesor_id)
+        )
     if id_detalle:
         consulta = consulta.where(Calificacion.id_detalle == id_detalle)
     calificaciones = db.scalars(consulta.order_by(Calificacion.fecha.desc())).all()
@@ -140,7 +166,9 @@ def listar_calificaciones(
 def registrar_calificacion(
     payload: CalificacionCreate,
     request: Request,
-    usuario: Usuario = Depends(require_staff),
+    usuario: Usuario = Depends(
+        require_any_permission("calificaciones", "C", "A")
+    ),
     db: Session = Depends(get_db),
 ):
     detalle = db.scalar(_detalle_query().where(DetalleMatricula.id_detalle == payload.id_detalle))
@@ -192,7 +220,7 @@ def registrar_calificacion(
 def eliminar_calificacion(
     id_calificacion: int,
     request: Request,
-    usuario: Usuario = Depends(require_roles("admin", "secretaria")),
+    usuario: Usuario = Depends(require_permission("calificaciones", "B")),
     db: Session = Depends(get_db),
 ):
     calificacion = db.scalar(
@@ -203,6 +231,10 @@ def eliminar_calificacion(
     if not calificacion:
         raise HTTPException(status_code=404, detail="Calificación no encontrada.")
     detalle = calificacion.detalle
+    if usuario.rol.nombre == "profesor":
+        profesor = db.scalar(select(Profesor).where(Profesor.id_usuario == usuario.id_usuario))
+        if not profesor or detalle.grupo.id_profesor != profesor.id_profesor:
+            raise HTTPException(status_code=403, detail="Solo puede eliminar notas de sus propios grupos.")
     db.delete(calificacion)
     db.flush()
     detalle.calificaciones = [c for c in detalle.calificaciones if c.id_calificacion != id_calificacion]

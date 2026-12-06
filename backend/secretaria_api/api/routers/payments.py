@@ -17,10 +17,12 @@ from ...models import (
 from ...schemas.enrollment import EstadoPago, PagoCreate
 from ...services.audit import registrar_auditoria, registrar_evento
 from ..deps import (
+    ADMIN_ROLES,
     estudiante_actual,
     get_client_ip,
     get_current_user,
-    require_admin,
+    require_permission,
+    tiene_permiso,
 )
 from ..serializers import group_out
 
@@ -78,7 +80,7 @@ def _query():
 @router.get("")
 def listar_pagos(
     estado: str | None = Query(default=None),
-    _: Usuario = Depends(require_admin),
+    _: Usuario = Depends(require_permission("pagos", "L", roles=ADMIN_ROLES)),
     db: Session = Depends(get_db),
 ):
     consulta = _query()
@@ -123,8 +125,11 @@ def registrar_pago(
     if matricula.estado == EstadoMatricula.ANULADA:
         raise HTTPException(status_code=400, detail="No se puede pagar una matrícula anulada.")
 
-    es_staff = usuario.rol.nombre in {"admin", "admin_facultad", "coordinador", "secretaria"}
-    if not es_staff:
+    es_staff = usuario.rol.nombre in ADMIN_ROLES
+    if es_staff:
+        if not tiene_permiso(db, usuario, "pagos", "C"):
+            raise HTTPException(status_code=403, detail="No puede registrar pagos.")
+    else:
         estudiante = estudiante_actual(db, usuario)
         if matricula.id_estudiante != estudiante.id_estudiante:
             raise HTTPException(status_code=403, detail="No puede registrar pagos de otra matrícula.")
@@ -188,7 +193,7 @@ def cambiar_estado_pago(
     id_pago: int,
     payload: PagoEstadoUpdate,
     request: Request,
-    usuario: Usuario = Depends(require_admin),
+    usuario: Usuario = Depends(require_permission("pagos", "A")),
     db: Session = Depends(get_db),
 ):
     pago = db.scalar(_query().where(Pago.id_pago == id_pago))
